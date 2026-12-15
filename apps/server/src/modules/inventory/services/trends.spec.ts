@@ -39,7 +39,8 @@ describe("buildDailyTrend", () => {
 			days: 2,
 		});
 
-		expect(series[series.length - 1]).toMatchObject({ entries: 5, exits: 3 });
+		const [today] = series.slice(-1);
+		expect(today).toMatchObject({ entries: 5, exits: 3 });
 		expect(series[0]).toMatchObject({ entries: 0, exits: 0 });
 	});
 

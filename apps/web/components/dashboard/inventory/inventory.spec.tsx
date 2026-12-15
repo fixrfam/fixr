@@ -94,7 +94,8 @@ describe("InventorySummary", () => {
 	async function card(label: string, text: string | RegExp) {
 		const value = await screen.findByText(text, undefined, { timeout: 5000 });
 		const found = value.closest("[data-slot=card]") as HTMLElement;
-		expect(within(found).getByText(label)).toBeInTheDocument();
+		// Throws when the value isn't on the card with that label.
+		within(found).getByText(label);
 		return found;
 	}
 

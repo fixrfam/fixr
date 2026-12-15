@@ -270,13 +270,14 @@ describe("stock movements and summary", () => {
 
 		const { daily, totalValue } = response.json().data;
 		expect(daily).toHaveLength(30);
-		expect(daily[daily.length - 1]).toMatchObject({
+		const [yesterday, today] = daily.slice(-2);
+		expect(today).toMatchObject({
 			entries: 4,
 			exits: 1,
 			value: totalValue,
 		});
 		// 3 units (× 50) more than before today's movements.
-		expect(daily[daily.length - 2].value).toBe(totalValue - 150);
+		expect(yesterday.value).toBe(totalValue - 150);
 	});
 });
 

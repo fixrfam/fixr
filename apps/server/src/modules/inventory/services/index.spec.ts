@@ -253,7 +253,8 @@ describe("InventoryService.getSummary", () => {
 		});
 		const { daily } = (reply.state.body as { data: { daily: unknown[] } }).data;
 		expect(daily).toHaveLength(30);
-		expect(daily[daily.length - 1]).toMatchObject({
+		const [today] = daily.slice(-1);
+		expect(today).toMatchObject({
 			value: 300,
 			entries: 0,
 			exits: 0,

@@ -67,44 +67,31 @@ export function trendsStart(now: Date, days = TREND_DAYS) {
 	return start;
 }
 
-/**
- * One entry per day for the last `days` days, oldest first, ending today.
- *
- * The value walks back from today's: each day's value is the next day's minus
- * what entered (at cost) plus what left. Days before any movement keep the
- * value they started with, so a new history draws a flat line, not a drop.
- */
-export function buildDailyTrend({
-	movements,
-	parts = [],
-	currentValue,
-	now,
-	days = TREND_DAYS,
-}: {
-	movements: TrendMovement[];
-	/** Every part of the company, with today's stock. */
-	parts?: TrendPart[];
-	currentValue: number;
-	now: Date;
-	days?: number;
-}): TrendDay[] {
+interface DayTotals {
+	valueDeltaCents: number;
+	entries: number;
+	exits: number;
+	/** Net units per part that day. */
+	partDeltas: Map<string, number>;
+}
+
+/** The `YYYY-MM-DD` keys of the last `days` days, oldest first, ending today. */
+function dayKeys(now: Date, days: number) {
 	const keys: string[] = [];
 	for (let offset = days - 1; offset >= 0; offset--) {
 		const day = new Date(now);
 		day.setUTCDate(day.getUTCDate() - offset);
 		keys.push(dayKey(day));
 	}
+	return keys;
+}
 
-	const byDay = new Map(
+/** What each day of the window added up to; movements outside it are ignored. */
+function totalsByDay(keys: string[], movements: TrendMovement[]) {
+	const byDay = new Map<string, DayTotals>(
 		keys.map((key) => [
 			key,
-			{
-				valueDeltaCents: 0,
-				entries: 0,
-				exits: 0,
-				/** Net units per part that day. */
-				partDeltas: new Map<string, number>(),
-			},
+			{ valueDeltaCents: 0, entries: 0, exits: 0, partDeltas: new Map() },
 		])
 	);
 	for (const movement of movements) {
@@ -123,8 +110,59 @@ export function buildDailyTrend({
 			day.exits -= movement.quantity;
 		}
 	}
+	return byDay;
+}
 
-	// Each part's stock at the end of the day being built, walked back from today's.
+/** Low and empty parts on `key`, given each part's stock at the end of that day. */
+function countLevels(
+	parts: TrendPart[],
+	key: string,
+	balance: Map<string, number>,
+	createdOn: Map<string, string>
+) {
+	let lowStock = 0;
+	let outOfStock = 0;
+	for (const part of parts) {
+		// `YYYY-MM-DD` strings compare as dates: a part counts from its creation day.
+		if ((createdOn.get(part.id) ?? key) > key) {
+			continue;
+		}
+		const stock = balance.get(part.id) ?? 0;
+		if (isLow(part, stock)) {
+			lowStock++;
+		}
+		if (stock <= 0) {
+			outOfStock++;
+		}
+	}
+	return { lowStock, outOfStock };
+}
+
+/**
+ * One entry per day for the last `days` days, oldest first, ending today.
+ *
+ * Everything walks back from today: each day's value is the next day's minus
+ * what entered (at cost) plus what left, and each part's stock likewise, to
+ * count the parts that were low or empty. Days before any movement keep what
+ * they started with, so a new history draws a flat line, not a drop.
+ */
+export function buildDailyTrend({
+	movements,
+	parts = [],
+	currentValue,
+	now,
+	days = TREND_DAYS,
+}: {
+	movements: TrendMovement[];
+	/** Every part of the company, with today's stock. */
+	parts?: TrendPart[];
+	currentValue: number;
+	now: Date;
+	days?: number;
+}): TrendDay[] {
+	const keys = dayKeys(now, days);
+	const byDay = totalsByDay(keys, movements);
+	// Each part's stock at the end of the day being built.
 	const balance = new Map(parts.map((part) => [part.id, part.stock]));
 	const createdOn = new Map(
 		parts.map((part) => [part.id, dayKey(part.createdAt)])
@@ -132,29 +170,14 @@ export function buildDailyTrend({
 
 	const series: TrendDay[] = [];
 	let valueCents = toCents(currentValue);
-	for (let index = keys.length - 1; index >= 0; index--) {
-		const key = keys[index] as string;
-		const day = byDay.get(key) as NonNullable<ReturnType<typeof byDay.get>>;
-
-		let lowStock = 0;
-		let outOfStock = 0;
-		for (const part of parts) {
-			// `YYYY-MM-DD` strings compare as dates.
-			if ((createdOn.get(part.id) ?? key) > key) {
-				continue;
-			}
-			const stock = balance.get(part.id) ?? 0;
-			if (isLow(part, stock)) lowStock++;
-			if (stock <= 0) outOfStock++;
-		}
-
+	for (const key of [...keys].reverse()) {
+		const day = byDay.get(key) as DayTotals;
 		series.unshift({
 			date: key,
 			value: Math.max(valueCents, 0) / 100,
 			entries: day.entries,
 			exits: day.exits,
-			lowStock,
-			outOfStock,
+			...countLevels(parts, key, balance, createdOn),
 		});
 
 		// Step to the end of the day before.
