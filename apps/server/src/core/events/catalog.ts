@@ -45,6 +45,15 @@ export interface DomainEvents {
 		/** Who did it; null when the customer did (the public link). */
 		employeeId: string | null;
 	};
+	/** A part was added to the catalog, possibly with units already on hand. */
+	"part.created": {
+		partId: string;
+		companyId: string;
+		/** Units on hand when it was created; the inventory records them as its first movement. */
+		initialStock: number;
+		/** Who did it; null for an integration key without an employee. */
+		employeeId: string | null;
+	};
 	/** A service order moved from one status to another. */
 	"serviceOrder.statusChanged": {
 		serviceOrderId: string;

@@ -13,6 +13,7 @@ import { emails } from "./emails";
 import { employees } from "./employees";
 import { estimates } from "./estimates";
 import { home } from "./home";
+import { inventory } from "./inventory";
 import { messages } from "./messages";
 import { models } from "./models";
 import { parts } from "./parts";
@@ -40,6 +41,7 @@ export const en = {
 	employees,
 	estimates,
 	home,
+	inventory,
 	messages,
 	models,
 	parts,

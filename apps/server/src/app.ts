@@ -45,6 +45,7 @@ import {
 	estimatesRoutes,
 } from "./modules/estimates/routes";
 import { healthRoutes } from "./modules/health/routes";
+import { inventoryRoutes } from "./modules/inventory/routes";
 import { makersRoutes } from "./modules/makers/routes";
 import { modelsRoutes } from "./modules/models/routes";
 import { partsRoutes } from "./modules/parts/routes";
@@ -128,6 +129,11 @@ const OPENAPI_TAGS = [
 	{
 		name: "Parts",
 		description: "Company parts catalog: pricing, stock and minimum stock.",
+	},
+	{
+		name: "Inventory",
+		description:
+			"Stock of parts: adjustments, the history of every movement and parts taken by approved service orders.",
 	},
 	{
 		name: "Services",
@@ -333,6 +339,7 @@ export async function buildApp(
 	await app.register(partsRoutes, {
 		prefix: "/companies/:subdomain/parts",
 	});
+	await app.register(inventoryRoutes, { prefix: "/companies/:subdomain" });
 	await app.register(servicesRoutes, {
 		prefix: "/companies/:subdomain/services",
 	});

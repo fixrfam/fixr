@@ -143,6 +143,20 @@ export const messages: Translated<typeof source> = {
 			title: "Estoque insuficiente",
 			description: "O ajuste deixaria o estoque abaixo de zero.",
 		},
+		part_has_stock_movements: {
+			title: "Peça com histórico de estoque",
+			description:
+				"Esta peça já tem movimentações de estoque e não pode ser apagada.",
+		},
+		stock_correction_unchanged: {
+			title: "Nada para corrigir",
+			description: "O estoque contado é igual ao estoque atual.",
+		},
+		service_order_not_approved: {
+			title: "OS ainda não aprovada",
+			description:
+				"As peças de uma OS só saem do estoque depois que ela é aprovada.",
+		},
 		part_sku_conflict: {
 			title: "SKU já cadastrado",
 			description: "Outra peça da sua empresa já usa este SKU.",

@@ -1,3 +1,4 @@
+import { createTranslator } from "@fixr/i18n";
 import { mockParts } from "@fixr/mock";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -6,7 +7,7 @@ import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { SessionProvider } from "@/lib/hooks/use-session";
 import { fakeJwt, setSessionCookie } from "@/test/jwt";
-import "@/test/mocks";
+import { toast } from "@/test/mocks";
 import { apiUrl, envelope } from "@/test/msw/handlers";
 import { serveInventory } from "@/test/msw/inventory";
 import { server } from "@/test/msw/server";
@@ -14,6 +15,10 @@ import { render } from "@/test/render";
 import { ServiceOrderAddItem, ServiceOrderItems } from "./service-order-items";
 
 const ITEMS_URL = apiUrl("/companies/fixr/service-orders/so-1/items");
+const CONSUME_URL = apiUrl(
+	"/companies/fixr/inventory/service-orders/so-1/consume"
+);
+const { t } = createTranslator("pt-BR");
 
 const screenItem = {
 	id: "item-1",
@@ -191,5 +196,93 @@ describe("ServiceOrderItems", () => {
 		expect(within(parts).getByText("Tela OLED iPhone 13")).toBeInTheDocument();
 		const bundle = screen.getByText("Serviço com peças").closest("div")!;
 		expect(within(bundle).getByText(/1\.040,00/)).toBeInTheDocument();
+	});
+
+	describe("stock of approved orders", () => {
+		const shortItem = { ...screenItem, stockStatus: "short" };
+		const consumedItem = {
+			...screenItem,
+			id: "item-2",
+			name: "Bateria",
+			stockStatus: "consumed",
+		};
+
+		it("marks which part lines left the stock and which are short", async () => {
+			server.use(
+				http.get(ITEMS_URL, () =>
+					HttpResponse.json(withItems([shortItem, consumedItem], 1780))
+				)
+			);
+
+			renderWidget();
+
+			expect(
+				await screen.findByText(t("serviceOrders.items.stockShort"))
+			).toBeInTheDocument();
+			expect(
+				screen.getByText(t("serviceOrders.items.stockConsumed"))
+			).toBeInTheDocument();
+		});
+
+		it("takes the short parts from the stock on request", async () => {
+			let consumed = false;
+			server.use(
+				http.get(ITEMS_URL, () =>
+					HttpResponse.json(
+						withItems(
+							[{ ...screenItem, stockStatus: consumed ? "consumed" : "short" }],
+							890
+						)
+					)
+				),
+				http.post(CONSUME_URL, () => {
+					consumed = true;
+					return HttpResponse.json(
+						envelope({ consumed: [screenItem.id], short: [] })
+					);
+				})
+			);
+			const user = userEvent.setup();
+			renderWidget();
+
+			await user.click(
+				await screen.findByRole("button", {
+					name: t("serviceOrders.items.consumeShort"),
+				})
+			);
+
+			await waitFor(() =>
+				expect(toast.success).toHaveBeenCalledWith({
+					text: t("serviceOrders.items.consumeSuccess"),
+				})
+			);
+			expect(
+				await screen.findByText(t("serviceOrders.items.stockConsumed"))
+			).toBeInTheDocument();
+			expect(
+				screen.queryByRole("button", {
+					name: t("serviceOrders.items.consumeShort"),
+				})
+			).not.toBeInTheDocument();
+		});
+
+		it("doesn't offer it to who can't adjust the stock", async () => {
+			server.use(
+				http.get(ITEMS_URL, () =>
+					HttpResponse.json(withItems([shortItem], 890))
+				)
+			);
+
+			renderWidget("technician");
+
+			expect(
+				await screen.findByText(t("serviceOrders.items.stockShort"))
+			).toBeInTheDocument();
+			expect(
+				screen.queryByRole("button", {
+					name: t("serviceOrders.items.consumeShort"),
+				})
+			).not.toBeInTheDocument();
+		});
 	});
 });

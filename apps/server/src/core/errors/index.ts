@@ -9,6 +9,7 @@ import { departmentsErrors } from "../../modules/departments/errors";
 import { devicesErrors } from "../../modules/devices/errors";
 import { employeesErrors } from "../../modules/employees/errors";
 import { estimatesErrors } from "../../modules/estimates/errors";
+import { inventoryErrors } from "../../modules/inventory/errors";
 import { makersErrors } from "../../modules/makers/errors";
 import { modelsErrors } from "../../modules/models/errors";
 import { partsErrors } from "../../modules/parts/errors";
@@ -36,6 +37,7 @@ export const errors = defineErrors({
 	...departmentsErrors,
 	...serviceOrdersErrors,
 	...partsErrors,
+	...inventoryErrors,
 	...portalErrors,
 	...servicesErrors,
 	...suppliersErrors,

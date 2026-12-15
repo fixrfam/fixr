@@ -141,6 +141,20 @@ export const messages = {
 			title: "Not enough stock",
 			description: "The adjustment would leave the stock below zero.",
 		},
+		part_has_stock_movements: {
+			title: "Part has stock history",
+			description:
+				"This part already has stock movements, so it can't be deleted.",
+		},
+		stock_correction_unchanged: {
+			title: "Nothing to correct",
+			description: "The counted stock is the same as the current stock.",
+		},
+		service_order_not_approved: {
+			title: "Order not approved yet",
+			description:
+				"An order's parts only leave the stock once the order is approved.",
+		},
 		part_sku_conflict: {
 			title: "SKU already registered",
 			description: "Another part of your company already uses this SKU.",

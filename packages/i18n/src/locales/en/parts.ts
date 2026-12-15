@@ -92,5 +92,15 @@ export const parts = {
 		submitRemove_one: "Remove {{count}} unit",
 		submitRemove_other: "Remove {{count}} units",
 		success: "Stock adjusted!",
+		modeLabel: "Kind of adjustment",
+		modeDelta: "Add or remove",
+		modeCount: "Count",
+		reasonLabel: "Reason",
+		reasonPlaceholder: "Optional, e.g. bought at the counter",
+		countedLabel: "Units counted",
+		countedDescription:
+			"Type how many units are on the shelf. The difference is recorded as a count correction.",
+		countUnchanged: "That's already the current stock.",
+		submitCount: "Set the stock to {{count}}",
 	},
 } as const;

@@ -1,8 +1,10 @@
 import { mockParts, mockServices, mockSuppliers } from "@fixr/mock";
 import { HttpResponse, http } from "msw";
 import type {
+	InventoryTrendDay,
 	PartRow,
 	ServiceRow,
+	StockMovement,
 	SupplierRow,
 } from "@/lib/services/inventory";
 import { apiUrl, envelope } from "./handlers";
@@ -15,6 +17,11 @@ interface Catalog {
 	parts: PartRow[];
 	services: StoredService[];
 	suppliers: SupplierRow[];
+	/** Newest first, as the API lists them. */
+	movements?: StockMovement[];
+	/** What the inventory summary reports; flat and empty by default. */
+	ordersWaitingParts?: number;
+	daily?: InventoryTrendDay[];
 }
 
 /** Case insensitive "contains", like the API's LIKE on a MySQL `_ci` column. */
@@ -81,6 +88,22 @@ function priced(service: StoredService, parts: PartRow[]): ServiceRow {
 	};
 }
 
+/** The signed change a stock adjustment body asks for (typed, or the older `{ delta }`). */
+function stockDelta(
+	body: {
+		type?: "manual_entry" | "manual_exit" | "correction";
+		quantity?: number;
+		countedStock?: number;
+		delta?: number;
+	},
+	current: number
+) {
+	if (body.type === "manual_entry") return body.quantity ?? 0;
+	if (body.type === "manual_exit") return -(body.quantity ?? 0);
+	if (body.type === "correction") return (body.countedStock ?? 0) - current;
+	return body.delta ?? 0;
+}
+
 export function serveInventory(
 	subdomain = "fixr",
 	catalog: Catalog = {
@@ -129,6 +152,52 @@ export function serveInventory(
 	}
 
 	server.use(
+		http.get(apiUrl(`${base}/inventory/summary`), () => {
+			const totalValue = catalog.parts.reduce(
+				(sum, p) => sum + p.stock * p.costPrice,
+				0
+			);
+			const low = catalog.parts.filter(
+				(p) => p.minStock > 0 && p.stock <= p.minStock
+			);
+			return HttpResponse.json(
+				envelope({
+					lowStock: low.length,
+					outOfStock: catalog.parts.filter((p) => p.stock === 0).length,
+					totalValue,
+					totalParts: catalog.parts.length,
+					ordersWaitingParts: catalog.ordersWaitingParts ?? 0,
+					lowestParts: low
+						.sort((a, b) => a.stock / a.minStock - b.stock / b.minStock)
+						.slice(0, 5)
+						.map(({ id, name, stock, minStock }) => ({
+							id,
+							name,
+							stock,
+							minStock,
+						})),
+					daily:
+						catalog.daily ??
+						Array.from({ length: 30 }, (_, index) => ({
+							date: `2026-11-${String(index + 1).padStart(2, "0")}`,
+							value: totalValue,
+							entries: 0,
+							exits: 0,
+							lowStock: low.length,
+							outOfStock: catalog.parts.filter((p) => p.stock === 0).length,
+						})),
+				})
+			);
+		}),
+		http.get(apiUrl(`${base}/inventory/movements`), ({ request }) => {
+			const partId = list(request).get("partId");
+			return page(
+				(catalog.movements ?? []).filter(
+					(movement) => !partId || movement.part.id === partId
+				),
+				request
+			);
+		}),
 		http.get(apiUrl(`${base}/parts`), ({ request }) => {
 			const params = list(request);
 			const query = params.get("query");
@@ -205,8 +274,14 @@ export function serveInventory(
 		http.post(
 			apiUrl(`${base}/parts/:id/stock-adjustments`),
 			async ({ request, params }) => {
-				const { delta } = (await record(request)) as { delta: number };
+				const body = (await record(request)) as {
+					type?: "manual_entry" | "manual_exit" | "correction";
+					quantity?: number;
+					countedStock?: number;
+					delta?: number;
+				};
 				const part = catalog.parts.find((p) => p.id === params.id);
+				const delta = stockDelta(body, part?.stock ?? 0);
 				if (!part || part.stock + delta < 0) {
 					return HttpResponse.json(
 						{ status: 409, code: "part_stock_insufficient" },
@@ -214,7 +289,18 @@ export function serveInventory(
 					);
 				}
 				part.stock += delta;
-				return HttpResponse.json(envelope(part));
+				return HttpResponse.json(
+					envelope({
+						...part,
+						movement: {
+							id: `mov-${writes.length}`,
+							type: body.type ?? (delta > 0 ? "manual_entry" : "manual_exit"),
+							quantity: delta,
+							balanceAfter: part.stock,
+							reason: null,
+						},
+					})
+				);
 			}
 		),
 		http.post(apiUrl(`${base}/services`), async ({ request }) => {

@@ -1,7 +1,6 @@
 import { partSelectSchema } from "@fixr/db/schema";
 import { getCompanyNestedDataSchema } from "@fixr/schemas/companies";
 import {
-	adjustPartStockSchema,
 	createPartSchema,
 	getPartsQuerySchema,
 	partIdParamsSchema,
@@ -18,7 +17,7 @@ import {
 } from "./responses";
 import { zodResponseSchema } from "./types";
 
-const partRecordSchema = z.object({
+export const partRecordSchema = z.object({
 	...partSelectSchema.shape,
 	supplier: z.object({ id: z.string(), name: z.string() }),
 });
@@ -141,39 +140,13 @@ The stock is not editable here: use \`POST /parts/:partId/stock-adjustments\`.
 	security: [{ JWT: [] }],
 };
 
-const adjustPartStockSchemaDoc: FastifySchema = {
-	tags: ["Parts"],
-	summary: "Adjust part stock",
-	description: `
-**Adds or removes units from a part's stock.** \`delta\` is a non-zero whole number, negative to remove. The change is applied atomically, and an adjustment that would leave the stock below zero is refused (\`409 part_stock_insufficient\`).
-
-Requires \`inventory:adjust\`.
-`,
-	params: partParams,
-	body: adjustPartStockSchema,
-	response: {
-		200: zodResponseSchema({
-			status: 200,
-			error: null,
-			message: "Part stock adjusted successfully.",
-			code: "adjust_part_stock_success",
-			data: partRecordSchema,
-		}).describe("Part stock adjusted successfully."),
-		409: conflictError(
-			"part_stock_insufficient",
-			"The adjustment would leave the stock below zero."
-		),
-		...companyScopedErrors,
-		404: partNotFound,
-	},
-	security: [{ JWT: [] }],
-};
-
 const deletePartSchema: FastifySchema = {
 	tags: ["Parts"],
 	summary: "Delete part",
 	description: `
 **Deletes a part.** It is also removed from the services that suggested it.
+
+A part with stock movements can't be deleted (\`409 part_has_stock_movements\`): its history must stay.
 `,
 	params: partParams,
 	response: {
@@ -184,6 +157,10 @@ const deletePartSchema: FastifySchema = {
 			code: "delete_part_success",
 			data: null,
 		}).describe("Part deleted successfully."),
+		409: conflictError(
+			"part_has_stock_movements",
+			"This part has stock movements and can't be deleted."
+		),
 		...companyScopedErrors,
 		404: partNotFound,
 	},
@@ -195,6 +172,5 @@ export const partsDocs = {
 	getPartSchema,
 	createPartSchema: createPartSchemaDoc,
 	patchPartSchema: patchPartSchemaDoc,
-	adjustPartStockSchema: adjustPartStockSchemaDoc,
 	deletePartSchema,
 };

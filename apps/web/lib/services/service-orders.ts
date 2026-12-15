@@ -17,6 +17,8 @@ import { shrinkImage } from "../images/shrink-image";
 
 export type ServiceOrderItem = z.infer<typeof serviceOrderItemSelectSchema> & {
 	total: number;
+	/** Part lines only: taken from the stock, or short of it after approval. */
+	stockStatus?: "consumed" | "short" | null;
 };
 
 export interface ServiceOrderItems {

@@ -1,13 +1,13 @@
 import { parts } from "@fixr/db/schema";
 import type { jwtPayload } from "@fixr/schemas/auth";
 import type {
-	adjustPartStockSchema,
 	createPartSchema,
 	getPartsQuerySchema,
 	patchPartSchema,
 } from "@fixr/schemas/parts";
 import type { FastifyReply } from "fastify";
 import type { z } from "zod";
+import { events } from "../../../core/events/bus";
 import { AppError } from "../../../core/lib/app-error";
 import {
 	getPaginatedCount,
@@ -15,6 +15,7 @@ import {
 	paginationMeta,
 } from "../../../core/lib/pagination";
 import { apiResponse, paginatedData } from "../../../core/lib/response";
+import { inTransaction } from "../../../core/lib/transaction";
 import {
 	PartsRepository,
 	partsListJoins,
@@ -172,10 +173,30 @@ export class PartsService {
 			PartsService.assertSkuAvailable(companyId, data.sku),
 		]);
 
-		const partId = await PartsRepository.insertPart({
-			...data,
-			description: data.description ?? null,
-			companyId,
+		const employeeId = await PartsRepository.queryEmployeeId(
+			userJwt.id,
+			companyId
+		);
+
+		// The part starts empty: the units on hand enter the stock as its first
+		// movement (inventory effect), so the balance always matches the history.
+		const partId = await inTransaction(async (tx) => {
+			const id = await PartsRepository.insertPart(
+				{
+					...data,
+					stock: 0,
+					description: data.description ?? null,
+					companyId,
+				},
+				tx
+			);
+			await events.emit(tx, "part.created", {
+				partId: id,
+				companyId,
+				initialStock: data.stock,
+				employeeId,
+			});
+			return id;
 		});
 		const part = await PartsRepository.queryPartById(partId);
 
@@ -239,40 +260,6 @@ export class PartsService {
 		);
 	}
 
-	static async adjustStock({
-		userJwt,
-		subdomain,
-		partId,
-		data,
-		response,
-	}: {
-		userJwt: UserJwt;
-		subdomain: string;
-		partId: string;
-		data: z.infer<typeof adjustPartStockSchema>;
-		response: FastifyReply;
-	}) {
-		const companyId = PartsService.resolveCompanyId(userJwt, subdomain);
-		await PartsService.queryOwnPart(partId, companyId);
-
-		const adjusted = await PartsRepository.adjustStock(partId, data.delta);
-		if (!adjusted) {
-			throw new AppError("PART_STOCK_INSUFFICIENT");
-		}
-
-		const part = await PartsRepository.queryPartById(partId);
-
-		return response.status(200).send(
-			apiResponse({
-				status: 200,
-				error: null,
-				code: "adjust_part_stock_success",
-				message: "Part stock adjusted successfully.",
-				data: part,
-			})
-		);
-	}
-
 	static async deletePart({
 		userJwt,
 		subdomain,
@@ -286,6 +273,10 @@ export class PartsService {
 	}) {
 		const companyId = PartsService.resolveCompanyId(userJwt, subdomain);
 		await PartsService.queryOwnPart(partId, companyId);
+
+		if (await PartsRepository.hasStockMovements(partId)) {
+			throw new AppError("PART_HAS_STOCK_MOVEMENTS");
+		}
 
 		await PartsRepository.deletePart(partId);
 

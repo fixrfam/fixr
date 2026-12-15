@@ -232,6 +232,13 @@
       "when": 1795048294171,
       "tag": "0032_department_assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1797302317215,
+      "tag": "0033_stock_movements",
+      "breakpoints": true
     }
   ]
 }

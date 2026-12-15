@@ -95,5 +95,15 @@ export const parts: Translated<typeof source> = {
 		submitRemove_one: "Remover {{count}} unidade",
 		submitRemove_other: "Remover {{count}} unidades",
 		success: "Estoque ajustado!",
+		modeLabel: "Tipo de ajuste",
+		modeDelta: "Adicionar ou remover",
+		modeCount: "Contagem",
+		reasonLabel: "Motivo",
+		reasonPlaceholder: "Opcional, ex.: comprada no balcão",
+		countedLabel: "Unidades contadas",
+		countedDescription:
+			"Digite quantas unidades há na prateleira. A diferença fica registrada como correção de contagem.",
+		countUnchanged: "Esse já é o estoque atual.",
+		submitCount: "Ajustar o estoque para {{count}}",
 	},
 };

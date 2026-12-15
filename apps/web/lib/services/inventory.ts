@@ -1,3 +1,7 @@
+import type {
+	stockAdjustmentSchema,
+	stockMovementTypes,
+} from "@fixr/schemas/inventory";
 import type { createPartSchema, patchPartSchema } from "@fixr/schemas/parts";
 import type {
 	createServiceSchema,
@@ -50,6 +54,59 @@ export interface SupplierRow {
 	/** Digits only for records created through the API. */
 	phone: string;
 	email: string;
+}
+
+export type StockMovementType = z.infer<typeof stockMovementTypes>;
+export type StockAdjustment = z.input<typeof stockAdjustmentSchema>;
+
+/** One change to a part's stock, as the movement history lists it. */
+export interface StockMovement {
+	id: string;
+	type: StockMovementType;
+	/** Signed: positive entered the stock, negative left it. */
+	quantity: number;
+	balanceAfter: number;
+	reason: string | null;
+	createdAt: string;
+	part: { id: string; sku: string; name: string };
+	/** Null when the system made it (e.g. an estimate approved by the customer). */
+	employee: { id: string; name: string } | null;
+	serviceOrder: { id: string; number: number } | null;
+	purchaseOrder: { id: string; number: number } | null;
+}
+
+export interface StockMovementListParams {
+	page: number;
+	perPage?: number;
+	partId?: string;
+	type?: StockMovementType;
+}
+
+export interface InventoryTrendDay {
+	/** `YYYY-MM-DD`, São Paulo time. */
+	date: string;
+	/** Stock value at the end of the day, estimated at today's cost prices. */
+	value: number;
+	entries: number;
+	exits: number;
+	/** Parts at or below their minimum at the end of the day (today's minimums). */
+	lowStock: number;
+	outOfStock: number;
+}
+
+export interface InventorySummary {
+	/** Parts with a minimum above zero, at or below it. */
+	lowStock: number;
+	outOfStock: number;
+	/** Stock × cost price, in BRL. */
+	totalValue: number;
+	totalParts: number;
+	/** Orders being worked on with a part line still short of stock. */
+	ordersWaitingParts: number;
+	/** Up to 5 parts furthest below their minimum, most urgent first. */
+	lowestParts: { id: string; name: string; stock: number; minStock: number }[];
+	/** The last 30 days, oldest first, ending today. */
+	daily: InventoryTrendDay[];
 }
 
 /** Sort orders every catalog list accepts. */
@@ -135,12 +192,33 @@ export const inventoryApi = {
 		values: z.input<typeof patchPartSchema>
 	) =>
 		send<PartRow>(axios.patch(`/companies/${subdomain}/parts/${id}`, values)),
-	/** Add `delta` units to the stock (negative removes). */
-	adjustPartStock: (subdomain: string, id: string, delta: number) =>
+	/** Record an entry, an exit or a correction (counted stock). Answers the part with its new stock. */
+	adjustPartStock: (
+		subdomain: string,
+		id: string,
+		adjustment: StockAdjustment
+	) =>
 		send<PartRow>(
-			axios.post(`/companies/${subdomain}/parts/${id}/stock-adjustments`, {
-				delta,
-			})
+			axios.post(
+				`/companies/${subdomain}/parts/${id}/stock-adjustments`,
+				adjustment
+			)
+		),
+	listStockMovements: (subdomain: string, params: StockMovementListParams) =>
+		fetchPage<StockMovement>(
+			`/companies/${subdomain}/inventory/movements`,
+			params
+		),
+	getInventorySummary: (subdomain: string) =>
+		send<InventorySummary>(
+			axios.get(`/companies/${subdomain}/inventory/summary`)
+		),
+	/** Take from the stock the part lines of an approved order that were short. */
+	consumeServiceOrderParts: (subdomain: string, serviceOrderId: string) =>
+		send<{ consumed: string[]; short: string[] }>(
+			axios.post(
+				`/companies/${subdomain}/inventory/service-orders/${serviceOrderId}/consume`
+			)
 		),
 
 	createService: (

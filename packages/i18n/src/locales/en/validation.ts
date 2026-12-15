@@ -121,6 +121,16 @@ export const validation = {
 		minStockInteger: "The minimum stock must be a whole number.",
 		minStockMin: "The minimum stock can't be negative.",
 	},
+	stock: {
+		typeRequired: "Pick the kind of adjustment.",
+		quantityRequired: "Enter how many units.",
+		quantityInteger: "The amount must be a whole number.",
+		quantityMin: "The amount must be at least 1.",
+		countedStockRequired: "Enter the counted stock.",
+		countedStockInteger: "The counted stock must be a whole number.",
+		countedStockMin: "The counted stock can't be negative.",
+		reasonMax: "The reason exceeds {{count}} characters.",
+	},
 	service: {
 		descriptionRequired: "The description is required.",
 		descriptionMax: "The description exceeds {{count}} characters.",
