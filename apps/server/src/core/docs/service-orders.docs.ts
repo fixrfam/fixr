@@ -206,7 +206,12 @@ Rules:
 
 const serviceOrderItemsDataSchema = z.object({
 	items: z.array(
-		z.object({ ...serviceOrderItemSelectSchema.shape, total: z.number() })
+		z.object({
+			...serviceOrderItemSelectSchema.shape,
+			total: z.number(),
+			/** Part lines only: taken from the stock, or short of it after approval. */
+			stockStatus: z.enum(["consumed", "short"]).nullable(),
+		})
 	),
 	totals: z.object({
 		parts: z.number(),

@@ -11,6 +11,7 @@ import type {
 	patchServiceOrderItemSchema,
 	patchServiceOrderSchema,
 } from "@fixr/schemas/service-orders";
+import { serviceOrderUsesParts } from "@fixr/schemas/service-orders";
 import type { FastifyReply } from "fastify";
 import type { z } from "zod";
 import { events } from "../../../core/events";
@@ -582,11 +583,35 @@ export class ServiceOrdersService {
 		);
 	}
 
-	/** The order's items with their line totals, plus subtotals per type and the total. */
+	/**
+	 * The order's items with their line totals, plus subtotals per type and the
+	 * total. Part lines say whether they left the stock: `consumed`, or `short`
+	 * when the order is approved and the line is still waiting for stock.
+	 */
 	private static async itemsWithTotals(serviceOrderId: string) {
-		const items = await ServiceOrdersRepository.queryItems(serviceOrderId);
+		const [items, status, consumed] = await Promise.all([
+			ServiceOrdersRepository.queryItems(serviceOrderId),
+			ServiceOrdersRepository.queryStatus(serviceOrderId),
+			ServiceOrdersRepository.queryConsumedItemIds(serviceOrderId),
+		]);
+		const approved = status !== null && serviceOrderUsesParts(status);
+
+		const stockStatusOf = (item: (typeof items)[number]) => {
+			if (item.type !== "part") {
+				return null;
+			}
+			if (consumed.has(item.id)) {
+				return "consumed" as const;
+			}
+			return approved && item.partId ? ("short" as const) : null;
+		};
+
 		return {
-			items: items.map((item) => ({ ...item, total: lineTotal(item) })),
+			items: items.map((item) => ({
+				...item,
+				total: lineTotal(item),
+				stockStatus: stockStatusOf(item),
+			})),
 			totals: itemTotals(items),
 		};
 	}

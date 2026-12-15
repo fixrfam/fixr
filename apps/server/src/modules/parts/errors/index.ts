@@ -32,9 +32,9 @@ export const partsErrors = defineErrors({
 		message: "The sale price must be greater than or equal to the cost price.",
 		status: 400,
 	},
-	PART_STOCK_INSUFFICIENT: {
-		code: "part_stock_insufficient",
-		message: "The adjustment would leave the stock below zero.",
+	PART_HAS_STOCK_MOVEMENTS: {
+		code: "part_has_stock_movements",
+		message: "This part has stock movements and can't be deleted.",
 		status: 409,
 	},
 	PART_PAGE_OUT_OF_BOUNDS: {

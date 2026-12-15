@@ -31,6 +31,7 @@ import {
 	serviceOrders,
 	serviceParts,
 	services,
+	stockMovements,
 	uploads,
 } from "@fixr/db/schema";
 import {
@@ -653,6 +654,29 @@ export class ServiceOrdersRepository {
 			// `created_at` has second precision: the id keeps items added in the
 			// same second in a stable (if arbitrary) order.
 			.orderBy(serviceOrderItems.createdAt, serviceOrderItems.id);
+	}
+
+	/** Status of the order, to tell whether its parts should have left the stock. */
+	static async queryStatus(serviceOrderId: string) {
+		const [serviceOrder] = await db
+			.select({ status: serviceOrders.status })
+			.from(serviceOrders)
+			.where(eq(serviceOrders.id, serviceOrderId))
+			.limit(1);
+		return serviceOrder?.status ?? null;
+	}
+
+	/** Part lines of the order already taken from the stock (read from the inventory). */
+	static async queryConsumedItemIds(serviceOrderId: string) {
+		const rows = await db
+			.select({ id: stockMovements.serviceOrderItemId })
+			.from(stockMovements)
+			.innerJoin(
+				serviceOrderItems,
+				eq(serviceOrderItems.id, stockMovements.serviceOrderItemId)
+			)
+			.where(eq(serviceOrderItems.serviceOrderId, serviceOrderId));
+		return new Set(rows.map((row) => row.id));
 	}
 
 	static async queryItem(serviceOrderId: string, itemId: string) {

@@ -12,6 +12,21 @@ export const serviceOrderStatuses = z.enum([
 	"delivered",
 ]);
 
+type ServiceOrderStatus = z.infer<typeof serviceOrderStatuses>;
+
+/** From approval on, an order's parts are taken from the stock. */
+export const serviceOrderStatusesUsingParts: readonly ServiceOrderStatus[] = [
+	"approved",
+	"fixing",
+	"ready",
+	"delivered",
+];
+
+/** Whether an order in this status already took (or should have taken) its parts from the stock. */
+export function serviceOrderUsesParts(status: ServiceOrderStatus) {
+	return serviceOrderStatusesUsingParts.includes(status);
+}
+
 export const createServiceOrderPhotoSchema = z.object({
 	uploadId: z
 		.string({ error: i18nMessage("validation.upload.idRequired") })

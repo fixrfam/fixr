@@ -55,6 +55,10 @@
       "types": "./src/estimates.ts",
       "default": "./src/estimates.ts"
     },
+    "./inventory": {
+      "types": "./src/inventory.ts",
+      "default": "./src/inventory.ts"
+    },
     "./employees": {
       "types": "./src/employees.ts",
       "default": "./src/employees.ts"

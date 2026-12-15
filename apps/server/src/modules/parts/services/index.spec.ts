@@ -2,7 +2,8 @@ import { createId } from "@paralleldrive/cuid2";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { asReply, createFakeReply } from "@/test/helpers/fake-reply";
 
-const { repo, pagination } = vi.hoisted(() => ({
+const { repo, pagination, emit } = vi.hoisted(() => ({
+	emit: vi.fn(),
 	repo: {
 		buildListFilter: vi.fn(() => "FILTER"),
 		buildOrder: vi.fn(() => "ORDER"),
@@ -12,6 +13,8 @@ const { repo, pagination } = vi.hoisted(() => ({
 		insertPart: vi.fn(),
 		updatePart: vi.fn(),
 		deletePart: vi.fn(),
+		hasStockMovements: vi.fn(async () => false),
+		queryEmployeeId: vi.fn(async (): Promise<string | null> => "EMPLOYEE"),
 	},
 	pagination: { getPaginatedRecords: vi.fn(), getPaginatedCount: vi.fn() },
 }));
@@ -21,6 +24,10 @@ vi.mock("../repositories", () => ({
 	partsListJoins: ["JOINS"],
 	partsListSelect: {},
 }));
+vi.mock("../../../core/lib/transaction", () => ({
+	inTransaction: (work: (tx: unknown) => unknown) => work("TX"),
+}));
+vi.mock("../../../core/events/bus", () => ({ events: { emit } }));
 vi.mock("../../../core/lib/pagination", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	...pagination,
@@ -140,8 +147,29 @@ describe("PartsService.createPart", () => {
 		await call.create();
 
 		expect(repo.insertPart).toHaveBeenCalledWith(
-			expect.objectContaining({ companyId, description: null })
+			expect.objectContaining({ companyId, description: null }),
+			"TX"
 		);
+	});
+
+	it("creates the part empty and hands the units on hand to the inventory", async () => {
+		repo.querySupplierOfCompany.mockResolvedValue({ id: supplierId });
+		repo.queryPartBySku.mockResolvedValue(null);
+		repo.insertPart.mockResolvedValue(part.id);
+		repo.queryPartById.mockResolvedValue(part);
+
+		await call.create();
+
+		expect(repo.insertPart).toHaveBeenCalledWith(
+			expect.objectContaining({ stock: 0 }),
+			"TX"
+		);
+		expect(emit).toHaveBeenCalledWith("TX", "part.created", {
+			partId: part.id,
+			companyId,
+			initialStock: body.stock,
+			employeeId: "EMPLOYEE",
+		});
 	});
 });
 
@@ -192,5 +220,20 @@ describe("PartsService.deletePart", () => {
 
 		expect(repo.deletePart).toHaveBeenCalledWith(part.id);
 		expect(reply.state.body).toMatchObject({ code: "delete_part_success" });
+	});
+
+	it("refuses to delete a part with stock movements", async () => {
+		repo.queryPartById.mockResolvedValue(part);
+		repo.hasStockMovements.mockResolvedValueOnce(true);
+
+		await expect(
+			PartsService.deletePart({
+				userJwt,
+				subdomain: "fixr",
+				partId: part.id,
+				response: asReply(createFakeReply()),
+			})
+		).rejects.toMatchObject({ code: "part_has_stock_movements" });
+		expect(repo.deletePart).not.toHaveBeenCalled();
 	});
 });

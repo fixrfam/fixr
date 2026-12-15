@@ -1,17 +1,16 @@
 import {
 	and,
 	asc,
+	type DbExecutor,
 	db,
 	desc,
 	eq,
-	gte,
 	like,
 	lte,
 	or,
 	type SQL,
-	sql,
 } from "@fixr/db/connection";
-import { parts, suppliers } from "@fixr/db/schema";
+import { employees, parts, stockMovements, suppliers } from "@fixr/db/schema";
 import type { getPartsQuerySchema } from "@fixr/schemas/parts";
 import type { z } from "zod";
 import { Cached, InvalidateCache } from "../../../shared/infra/cache";
@@ -115,28 +114,39 @@ export class PartsRepository {
 	}
 
 	@InvalidateCache({ patterns: ["parts:*", "services:*"] })
-	static async insertPart(values: PartInsert) {
-		const [inserted] = await db.insert(parts).values(values).$returningId();
+	static async insertPart(values: PartInsert, executor: DbExecutor = db) {
+		const [inserted] = await executor
+			.insert(parts)
+			.values(values)
+			.$returningId();
 		return inserted.id;
+	}
+
+	/** Whether the part has any stock movement (its history can't be lost). */
+	static async hasStockMovements(partId: string) {
+		const [movement] = await db
+			.select({ id: stockMovements.id })
+			.from(stockMovements)
+			.where(eq(stockMovements.partId, partId))
+			.limit(1);
+		return Boolean(movement);
+	}
+
+	/** The caller's employee record in the company; null for an integration key without one. */
+	static async queryEmployeeId(userId: string, companyId: string) {
+		const [employee] = await db
+			.select({ id: employees.id })
+			.from(employees)
+			.where(
+				and(eq(employees.userId, userId), eq(employees.companyId, companyId))
+			)
+			.limit(1);
+		return employee?.id ?? null;
 	}
 
 	@InvalidateCache({ patterns: ["parts:*", "services:*"] })
 	static async updatePart(partId: string, values: Partial<PartInsert>) {
 		await db.update(parts).set(values).where(eq(parts.id, partId));
-	}
-
-	/**
-	 * Add `delta` (negative to remove) to the stock in one statement, so
-	 * concurrent adjustments can't overwrite each other. Returns `false` when
-	 * the result would be negative and nothing was changed.
-	 */
-	@InvalidateCache({ patterns: ["parts:*", "services:*"] })
-	static async adjustStock(partId: string, delta: number) {
-		const [result] = await db
-			.update(parts)
-			.set({ stock: sql`${parts.stock} + ${delta}` })
-			.where(and(eq(parts.id, partId), gte(sql`${parts.stock} + ${delta}`, 0)));
-		return result.affectedRows > 0;
 	}
 
 	@InvalidateCache({ patterns: ["parts:*", "services:*"] })

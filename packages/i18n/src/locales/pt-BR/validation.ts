@@ -120,6 +120,16 @@ export const validation: Translated<typeof source> = {
 		minStockInteger: "O estoque mínimo deve ser um número inteiro.",
 		minStockMin: "O estoque mínimo não pode ser negativo.",
 	},
+	stock: {
+		typeRequired: "Escolha o tipo de ajuste.",
+		quantityRequired: "Informe quantas unidades.",
+		quantityInteger: "A quantidade precisa ser um número inteiro.",
+		quantityMin: "A quantidade precisa ser pelo menos 1.",
+		countedStockRequired: "Informe o estoque contado.",
+		countedStockInteger: "O estoque contado precisa ser um número inteiro.",
+		countedStockMin: "O estoque contado não pode ser negativo.",
+		reasonMax: "O motivo passa de {{count}} caracteres.",
+	},
 	service: {
 		descriptionRequired: "A descrição é obrigatória.",
 		descriptionMax: "A descrição excede {{count}} caracteres.",

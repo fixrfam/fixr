@@ -21,6 +21,8 @@ const { repo, pagination, emit, moveServiceOrder, assignServiceOrder } =
 			updateServiceOrder: vi.fn(),
 			updateStatus: vi.fn(),
 			queryItems: vi.fn(),
+			queryStatus: vi.fn(async (): Promise<string | null> => "pending"),
+			queryConsumedItemIds: vi.fn(async () => new Set<string>()),
 			queryItem: vi.fn(),
 			queryCatalogItem: vi.fn(),
 			insertItem: vi.fn(),
@@ -368,6 +370,39 @@ describe("ServiceOrdersService items", () => {
 				items: [{ id: item.id, total: 30.3 }],
 				totals: { parts: 30.3, services: 0, total: 30.3 },
 			},
+		});
+	});
+
+	it("tells which part lines left the stock and which are short once approved", async () => {
+		const shortItem = { ...item, id: createId(), partId: createId() };
+		const consumedItem = { ...item, id: createId(), partId: createId() };
+		const serviceItem = { ...item, id: createId(), type: "service" as const };
+		repo.queryItems.mockResolvedValue([consumedItem, shortItem, serviceItem]);
+		repo.queryStatus.mockResolvedValueOnce("approved");
+		repo.queryConsumedItemIds.mockResolvedValueOnce(new Set([consumedItem.id]));
+		const reply = createFakeReply();
+
+		await ServiceOrdersService.listItems({ ...base, response: asReply(reply) });
+
+		expect(reply.state.body).toMatchObject({
+			data: {
+				items: [
+					{ id: consumedItem.id, stockStatus: "consumed" },
+					{ id: shortItem.id, stockStatus: "short" },
+					{ id: serviceItem.id, stockStatus: null },
+				],
+			},
+		});
+	});
+
+	it("doesn't call part lines short before the order is approved", async () => {
+		repo.queryItems.mockResolvedValue([{ ...item, partId: createId() }]);
+		const reply = createFakeReply();
+
+		await ServiceOrdersService.listItems({ ...base, response: asReply(reply) });
+
+		expect(reply.state.body).toMatchObject({
+			data: { items: [{ id: item.id, stockStatus: null }] },
 		});
 	});
 
