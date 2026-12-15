@@ -83,7 +83,7 @@ export function ServicesTable() {
 			</TableToolbar>
 			<fieldset
 				aria-label={t("dataTable.filters.title")}
-				className="m-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0"
+				className="mx-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0"
 			>
 				<FilterSelect
 					onChange={(deviceCategory) => refine({ deviceCategory })}
