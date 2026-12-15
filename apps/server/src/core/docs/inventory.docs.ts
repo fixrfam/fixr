@@ -113,11 +113,14 @@ const getSummarySchema: FastifySchema = {
 	tags: ["Inventory"],
 	summary: "Inventory summary",
 	description: `
-**Counts for the top of the inventory page**
+**Counts for the top of the inventory page, and what its charts draw**
 
 - \`lowStock\`: parts with a minimum stock above zero and at or below it
-- \`outOfStock\`: parts with no units
+- \`outOfStock\`: parts with no units, out of \`totalParts\`
 - \`totalValue\`: sum of stock × cost price, in BRL
+- \`ordersWaitingParts\`: orders being worked on with a part line still short of stock
+- \`lowestParts\`: up to 5 parts furthest below their minimum, most urgent first
+- \`daily\`: the last 30 days, oldest first, ending today (São Paulo time): units in and out, and at the end of each day the stock value and how many parts were low or empty. Past cost prices and minimums aren't stored, so those are estimated with today's.
 
 Requires \`inventory:read\`.
 `,
@@ -132,6 +135,26 @@ Requires \`inventory:read\`.
 				lowStock: z.number().int(),
 				outOfStock: z.number().int(),
 				totalValue: z.number(),
+				totalParts: z.number().int(),
+				ordersWaitingParts: z.number().int(),
+				lowestParts: z.array(
+					z.object({
+						id: z.string(),
+						name: z.string(),
+						stock: z.number().int(),
+						minStock: z.number().int(),
+					})
+				),
+				daily: z.array(
+					z.object({
+						date: z.string(),
+						value: z.number(),
+						entries: z.number().int(),
+						exits: z.number().int(),
+						lowStock: z.number().int(),
+						outOfStock: z.number().int(),
+					})
+				),
 			}),
 		}).describe("Inventory summary retrieved successfully."),
 		...companyScopedErrors,

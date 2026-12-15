@@ -22,6 +22,10 @@ import {
 	stockMovementsListSelect,
 } from "../repositories";
 import { consumePendingPartLines, usesParts } from "./consume";
+import { buildDailyTrend, trendsStart } from "./trends";
+
+/** How many of the parts most below their minimum the summary lists. */
+const LOWEST_PARTS = 5;
 
 type UserJwt = z.infer<typeof jwtPayload>;
 type StockAdjustmentRequest = z.infer<typeof stockAdjustmentRequestSchema>;
@@ -198,6 +202,11 @@ export class InventoryService {
 		);
 	}
 
+	/**
+	 * Counts for the top of the inventory page, with what its charts draw: the
+	 * stock value and the units in and out per day, the parts most below their
+	 * minimum, and the orders waiting for a part.
+	 */
 	static async getSummary({
 		userJwt,
 		subdomain,
@@ -208,6 +217,16 @@ export class InventoryService {
 		response: FastifyReply;
 	}) {
 		const companyId = InventoryService.resolveCompanyId(userJwt, subdomain);
+		const now = new Date();
+
+		const [counts, movements, stockLevels, lowestParts, ordersWaitingParts] =
+			await Promise.all([
+				InventoryRepository.querySummary(companyId),
+				InventoryRepository.queryMovementsSince(companyId, trendsStart(now)),
+				InventoryRepository.queryStockLevels(companyId),
+				InventoryRepository.queryLowestParts(companyId, LOWEST_PARTS),
+				InventoryRepository.queryOrdersWaitingParts(companyId),
+			]);
 
 		return response.status(200).send(
 			apiResponse({
@@ -215,7 +234,17 @@ export class InventoryService {
 				error: null,
 				code: "get_inventory_summary_success",
 				message: "Inventory summary retrieved successfully.",
-				data: await InventoryRepository.querySummary(companyId),
+				data: {
+					...counts,
+					ordersWaitingParts,
+					lowestParts,
+					daily: buildDailyTrend({
+						movements,
+						parts: stockLevels,
+						currentValue: counts.totalValue,
+						now,
+					}),
+				},
 			})
 		);
 	}

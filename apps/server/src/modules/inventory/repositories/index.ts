@@ -5,8 +5,10 @@ import {
 	desc,
 	eq,
 	gte,
+	inArray,
 	isNotNull,
 	isNull,
+	lte,
 	type SQL,
 	sql,
 	type Transaction,
@@ -179,6 +181,7 @@ export class InventoryRepository {
 				totalValue: sql<
 					string | null
 				>`SUM(${parts.stock} * ${parts.costPrice})`,
+				totalParts: sql<string>`COUNT(*)`,
 			})
 			.from(parts)
 			.where(eq(parts.companyId, companyId));
@@ -187,7 +190,93 @@ export class InventoryRepository {
 			lowStock: Number(summary?.lowStock ?? 0),
 			outOfStock: Number(summary?.outOfStock ?? 0),
 			totalValue: Number(summary?.totalValue ?? 0),
+			totalParts: Number(summary?.totalParts ?? 0),
 		};
+	}
+
+	/**
+	 * The company's movements since `since`, with the part's current cost, to
+	 * build the daily series. A shop moves a few hundred units a month: the rows
+	 * are grouped by day in the service, in the shop's time zone.
+	 */
+	static async queryMovementsSince(companyId: string, since: Date) {
+		const rows = await db
+			.select({
+				partId: stockMovements.partId,
+				quantity: stockMovements.quantity,
+				createdAt: stockMovements.createdAt,
+				costPrice: parts.costPrice,
+			})
+			.from(stockMovements)
+			.innerJoin(parts, eq(parts.id, stockMovements.partId))
+			.where(
+				and(
+					eq(parts.companyId, companyId),
+					gte(stockMovements.createdAt, since)
+				)
+			);
+		return rows.map((row) => ({ ...row, costPrice: Number(row.costPrice) }));
+	}
+
+	/** Every part's stock and minimum, to count low and empty parts per day. */
+	static async queryStockLevels(companyId: string) {
+		return await db
+			.select({
+				id: parts.id,
+				stock: parts.stock,
+				minStock: parts.minStock,
+				createdAt: parts.createdAt,
+			})
+			.from(parts)
+			.where(eq(parts.companyId, companyId));
+	}
+
+	/** The parts furthest below their minimum, the most urgent first. */
+	static async queryLowestParts(companyId: string, limit: number) {
+		return await db
+			.select({
+				id: parts.id,
+				name: parts.name,
+				stock: parts.stock,
+				minStock: parts.minStock,
+			})
+			.from(parts)
+			.where(
+				and(
+					eq(parts.companyId, companyId),
+					sql`${parts.minStock} > 0`,
+					lte(parts.stock, parts.minStock)
+				)
+			)
+			.orderBy(sql`${parts.stock} / ${parts.minStock}`, parts.name)
+			.limit(limit);
+	}
+
+	/** Orders being worked on that have a part line still waiting for stock. */
+	static async queryOrdersWaitingParts(companyId: string) {
+		const [row] = await db
+			.select({
+				count: sql<string>`COUNT(DISTINCT ${serviceOrderItems.serviceOrderId})`,
+			})
+			.from(serviceOrderItems)
+			.innerJoin(
+				serviceOrders,
+				eq(serviceOrders.id, serviceOrderItems.serviceOrderId)
+			)
+			.leftJoin(
+				stockMovements,
+				eq(stockMovements.serviceOrderItemId, serviceOrderItems.id)
+			)
+			.where(
+				and(
+					eq(serviceOrders.companyId, companyId),
+					inArray(serviceOrders.status, ["approved", "fixing", "ready"]),
+					eq(serviceOrderItems.type, "part"),
+					isNotNull(serviceOrderItems.partId),
+					isNull(stockMovements.id)
+				)
+			);
+		return Number(row?.count ?? 0);
 	}
 
 	/**

@@ -1,0 +1,169 @@
+/** Days the inventory summary's series cover, ending today. */
+export const TREND_DAYS = 30;
+
+/**
+ * Shops are in Brazil: a movement at 22:00 belongs to that day, not to the next
+ * one in UTC. Brazil has had no daylight saving since 2019.
+ */
+export const SHOP_TIME_ZONE = "America/Sao_Paulo";
+
+const dayKeyFormat = new Intl.DateTimeFormat("en-CA", {
+	timeZone: SHOP_TIME_ZONE,
+	year: "numeric",
+	month: "2-digit",
+	day: "2-digit",
+});
+
+/** `YYYY-MM-DD` of an instant, in the shop's time zone. */
+export function dayKey(date: Date) {
+	return dayKeyFormat.format(date);
+}
+
+export interface TrendMovement {
+	partId: string;
+	quantity: number;
+	createdAt: Date;
+	/** The part's current cost: past costs aren't stored, so the value is an estimate. */
+	costPrice: number;
+}
+
+export interface TrendDay {
+	/** `YYYY-MM-DD`, in the shop's time zone. */
+	date: string;
+	/** Stock value at the end of the day, at current cost prices. */
+	value: number;
+	/** Units that entered the stock that day. */
+	entries: number;
+	/** Units that left the stock that day (positive). */
+	exits: number;
+	/** Parts with a minimum above zero at or below it, at the end of the day. */
+	lowStock: number;
+	/** Parts with no units at the end of the day. */
+	outOfStock: number;
+}
+
+export interface TrendPart {
+	id: string;
+	stock: number;
+	/** Today's minimum: past minimums aren't stored either. */
+	minStock: number;
+	/** A part only counts from the day it was created. */
+	createdAt: Date;
+}
+
+const isLow = (part: TrendPart, stock: number) =>
+	part.minStock > 0 && stock <= part.minStock;
+
+const toCents = (value: number) => Math.round(value * 100);
+
+/**
+ * The first instant to read movements from: the start of the oldest day of the
+ * series, give or take the time zone (a few hours too early is harmless: those
+ * movements fall on a day outside the series and are ignored).
+ */
+export function trendsStart(now: Date, days = TREND_DAYS) {
+	const start = new Date(now);
+	start.setUTCDate(start.getUTCDate() - days);
+	return start;
+}
+
+/**
+ * One entry per day for the last `days` days, oldest first, ending today.
+ *
+ * The value walks back from today's: each day's value is the next day's minus
+ * what entered (at cost) plus what left. Days before any movement keep the
+ * value they started with, so a new history draws a flat line, not a drop.
+ */
+export function buildDailyTrend({
+	movements,
+	parts = [],
+	currentValue,
+	now,
+	days = TREND_DAYS,
+}: {
+	movements: TrendMovement[];
+	/** Every part of the company, with today's stock. */
+	parts?: TrendPart[];
+	currentValue: number;
+	now: Date;
+	days?: number;
+}): TrendDay[] {
+	const keys: string[] = [];
+	for (let offset = days - 1; offset >= 0; offset--) {
+		const day = new Date(now);
+		day.setUTCDate(day.getUTCDate() - offset);
+		keys.push(dayKey(day));
+	}
+
+	const byDay = new Map(
+		keys.map((key) => [
+			key,
+			{
+				valueDeltaCents: 0,
+				entries: 0,
+				exits: 0,
+				/** Net units per part that day. */
+				partDeltas: new Map<string, number>(),
+			},
+		])
+	);
+	for (const movement of movements) {
+		const day = byDay.get(dayKey(movement.createdAt));
+		if (!day) {
+			continue;
+		}
+		day.partDeltas.set(
+			movement.partId,
+			(day.partDeltas.get(movement.partId) ?? 0) + movement.quantity
+		);
+		day.valueDeltaCents += toCents(movement.quantity * movement.costPrice);
+		if (movement.quantity > 0) {
+			day.entries += movement.quantity;
+		} else {
+			day.exits -= movement.quantity;
+		}
+	}
+
+	// Each part's stock at the end of the day being built, walked back from today's.
+	const balance = new Map(parts.map((part) => [part.id, part.stock]));
+	const createdOn = new Map(
+		parts.map((part) => [part.id, dayKey(part.createdAt)])
+	);
+
+	const series: TrendDay[] = [];
+	let valueCents = toCents(currentValue);
+	for (let index = keys.length - 1; index >= 0; index--) {
+		const key = keys[index] as string;
+		const day = byDay.get(key) as NonNullable<ReturnType<typeof byDay.get>>;
+
+		let lowStock = 0;
+		let outOfStock = 0;
+		for (const part of parts) {
+			// `YYYY-MM-DD` strings compare as dates.
+			if ((createdOn.get(part.id) ?? key) > key) {
+				continue;
+			}
+			const stock = balance.get(part.id) ?? 0;
+			if (isLow(part, stock)) lowStock++;
+			if (stock <= 0) outOfStock++;
+		}
+
+		series.unshift({
+			date: key,
+			value: Math.max(valueCents, 0) / 100,
+			entries: day.entries,
+			exits: day.exits,
+			lowStock,
+			outOfStock,
+		});
+
+		// Step to the end of the day before.
+		valueCents -= day.valueDeltaCents;
+		for (const [partId, delta] of day.partDeltas) {
+			if (balance.has(partId)) {
+				balance.set(partId, (balance.get(partId) ?? 0) - delta);
+			}
+		}
+	}
+	return series;
+}

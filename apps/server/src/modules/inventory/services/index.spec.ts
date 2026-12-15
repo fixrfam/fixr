@@ -37,7 +37,14 @@ const { repo, partsRepo, pagination } = vi.hoisted(() => ({
 			lowStock: 2,
 			outOfStock: 1,
 			totalValue: 300,
+			totalParts: 8,
 		})),
+		queryMovementsSince: vi.fn(async () => []),
+		queryStockLevels: vi.fn(async () => []),
+		queryLowestParts: vi.fn(async () => [
+			{ id: "P1", name: "Tela", stock: 1, minStock: 4 },
+		]),
+		queryOrdersWaitingParts: vi.fn(async () => 2),
 	},
 	partsRepo: { queryPartById: vi.fn(async () => ({ id: "PART", stock: 15 })) },
 }));
@@ -235,7 +242,21 @@ describe("InventoryService.getSummary", () => {
 		expect(repo.querySummary).toHaveBeenCalledWith(companyId);
 		expect(reply.state.body).toMatchObject({
 			code: "get_inventory_summary_success",
-			data: { lowStock: 2, outOfStock: 1, totalValue: 300 },
+			data: {
+				lowStock: 2,
+				outOfStock: 1,
+				totalValue: 300,
+				totalParts: 8,
+				ordersWaitingParts: 2,
+				lowestParts: [{ id: "P1", stock: 1, minStock: 4 }],
+			},
+		});
+		const { daily } = (reply.state.body as { data: { daily: unknown[] } }).data;
+		expect(daily).toHaveLength(30);
+		expect(daily[daily.length - 1]).toMatchObject({
+			value: 300,
+			entries: 0,
+			exits: 0,
 		});
 	});
 });

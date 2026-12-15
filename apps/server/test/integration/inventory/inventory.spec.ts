@@ -218,7 +218,7 @@ describe("stock movements and summary", () => {
 
 	it("sums low, out of stock and the stock value", async () => {
 		const { token, supplier, company, base } = await setup(10);
-		await makePart({
+		const low = await makePart({
 			companyId: company.id,
 			supplierId: supplier.id,
 			stock: 2,
@@ -240,11 +240,43 @@ describe("stock movements and summary", () => {
 
 		expect(response.statusCode).toBe(200);
 		// 10 × 50 + 2 × 10; a part without a minimum isn't "low" even at zero.
-		expect(response.json().data).toEqual({
+		expect(response.json().data).toMatchObject({
 			lowStock: 1,
 			outOfStock: 1,
 			totalValue: 520,
+			totalParts: 3,
+			ordersWaitingParts: 0,
+			lowestParts: [{ id: low.id, stock: 2, minStock: 3 }],
 		});
+	});
+
+	it("draws the last 30 days, with today's units in and out", async () => {
+		const { token, part, base } = await setup(10);
+		for (const payload of [
+			{ type: "manual_entry", quantity: 4 },
+			{ type: "manual_exit", quantity: 1 },
+		]) {
+			await authedInject(app, token, {
+				method: "POST",
+				url: `${base}/parts/${part.id}/stock-adjustments`,
+				payload,
+			});
+		}
+
+		const response = await authedInject(app, token, {
+			method: "GET",
+			url: `${base}/inventory/summary`,
+		});
+
+		const { daily, totalValue } = response.json().data;
+		expect(daily).toHaveLength(30);
+		expect(daily[daily.length - 1]).toMatchObject({
+			entries: 4,
+			exits: 1,
+			value: totalValue,
+		});
+		// 3 units (× 50) more than before today's movements.
+		expect(daily[daily.length - 2].value).toBe(totalValue - 150);
 	});
 });
 
@@ -311,6 +343,12 @@ describe("parts used by service orders", () => {
 				])
 		);
 		expect(statuses).toEqual({ [part.id]: "consumed", [scarce.id]: "short" });
+
+		const summary = await authedInject(app, token, {
+			method: "GET",
+			url: `${orderUrl.split("/service-orders")[0]}/inventory/summary`,
+		});
+		expect(summary.json().data.ordersWaitingParts).toBe(1);
 	});
 
 	it("takes a short line once the part arrives, and never the same line twice", async () => {
