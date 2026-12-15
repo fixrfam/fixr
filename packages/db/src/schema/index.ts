@@ -20,6 +20,7 @@ export * from "./service-order-items";
 export * from "./service-order-photos";
 export * from "./service-orders";
 export * from "./services";
+export * from "./stock-movements";
 export * from "./suppliers";
 export * from "./uploads";
 export * from "./users";
