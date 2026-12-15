@@ -89,7 +89,7 @@ describe("AdjustStockDialog", () => {
 			expect.objectContaining({
 				method: "POST",
 				path: `/companies/fixr/parts/${part.id}/stock-adjustments`,
-				body: { delta: 7 },
+				body: { type: "manual_entry", quantity: 7 },
 			}),
 		]);
 	});
@@ -109,9 +109,79 @@ describe("AdjustStockDialog", () => {
 
 		await waitFor(() =>
 			expect(api.writes).toEqual([
-				expect.objectContaining({ body: { delta: -2 } }),
+				expect.objectContaining({
+					body: { type: "manual_exit", quantity: 2 },
+				}),
 			])
 		);
+	});
+
+	it("sends the reason with the movement", async () => {
+		const user = await openAndEnter("4");
+		await user.type(
+			screen.getByLabelText(t("parts.stockAdjustment.reasonLabel")),
+			"  Compra no balcão  "
+		);
+		await user.click(
+			submitButton(t("parts.stockAdjustment.submitAdd", { count: 4 }))
+		);
+
+		await waitFor(() =>
+			expect(api.writes).toEqual([
+				expect.objectContaining({
+					body: {
+						type: "manual_entry",
+						quantity: 4,
+						reason: "Compra no balcão",
+					},
+				}),
+			])
+		);
+	});
+
+	it("sets the stock to what was counted as a correction", async () => {
+		const user = await open();
+		await user.click(
+			screen.getByRole("radio", { name: t("parts.stockAdjustment.modeCount") })
+		);
+		await user.type(
+			screen.getByLabelText(t("parts.stockAdjustment.countedLabel")),
+			"8"
+		);
+
+		expect(
+			screen.getByText(
+				t("parts.stockAdjustment.preview", { current: 3, next: 8 })
+			)
+		).toBeInTheDocument();
+
+		await user.click(
+			submitButton(t("parts.stockAdjustment.submitCount", { count: 8 }))
+		);
+
+		await waitFor(() =>
+			expect(api.writes).toEqual([
+				expect.objectContaining({
+					body: { type: "correction", countedStock: 8 },
+				}),
+			])
+		);
+	});
+
+	it("doesn't send a count equal to the current stock", async () => {
+		const user = await open();
+		await user.click(
+			screen.getByRole("radio", { name: t("parts.stockAdjustment.modeCount") })
+		);
+		await user.type(
+			screen.getByLabelText(t("parts.stockAdjustment.countedLabel")),
+			"3"
+		);
+
+		expect(
+			screen.getByText(t("parts.stockAdjustment.countUnchanged"))
+		).toBeInTheDocument();
+		expect(submitButton(t("parts.stockAdjustment.submit"))).toBeDisabled();
 	});
 
 	it("keeps the submit disabled until there is something to adjust", async () => {

@@ -18,7 +18,7 @@ import {
 	useSuppliersPage,
 } from "../store";
 import { FilterSelect, SortSelect, ToggleFilter } from "./catalog-filters";
-import { usePartColumns } from "./columns";
+import { type PartsTableVariant, usePartColumns } from "./columns";
 import { toPartRow } from "./data";
 import { CATEGORY_OPTIONS } from "./filter-options";
 import { TableToolbar } from "./toolbar";
@@ -55,11 +55,20 @@ function useSupplierOptions(enabled: boolean) {
 	};
 }
 
-export function PartsTable() {
+/**
+ * The company's parts, searched and filtered by the server. The `stock`
+ * variant is the inventory page: quantities and history, no prices or
+ * creating parts.
+ */
+export function PartsTable({
+	variant = "catalog",
+}: {
+	variant?: PartsTableVariant;
+}) {
 	const { t } = useTranslation();
 	const ability = useCatalogAbility();
 	const { subdomain } = useParams<{ subdomain: string }>();
-	const columns = usePartColumns(subdomain);
+	const columns = usePartColumns(subdomain, variant);
 	const { params, refine, setPagination, reset } =
 		useCatalogParams(partFilters);
 	const search = useSearchInput(params.q, (q) => refine({ q }));
@@ -95,7 +104,9 @@ export function PartsTable() {
 	return (
 		<div className="space-y-4">
 			<TableToolbar
-				canCreate={ability.can(permissions.parts.create)}
+				canCreate={
+					variant === "catalog" && ability.can(permissions.parts.create)
+				}
 				createHref="/parts/new"
 				createLabel={t("parts.table.create")}
 				onClear={reset}
@@ -107,7 +118,7 @@ export function PartsTable() {
 			</TableToolbar>
 			<fieldset
 				aria-label={t("dataTable.filters.title")}
-				className="m-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0"
+				className="mx-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0"
 			>
 				<FilterSelect
 					onChange={(category) => refine({ category })}

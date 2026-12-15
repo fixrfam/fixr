@@ -1,6 +1,10 @@
 "use client";
 
 import { useTranslation } from "@fixr/i18n/react";
+import {
+	stockCorrectionSchema,
+	stockReasonSchema,
+} from "@fixr/schemas/inventory";
 import { adjustPartStockSchema } from "@fixr/schemas/parts";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@pheralb/toast";
@@ -22,7 +26,12 @@ import {
 	useAnimate,
 } from "motion/react";
 import { type ComponentProps, useState } from "react";
-import { useForm } from "react-hook-form";
+import {
+	type Control,
+	type FieldValues,
+	type Path,
+	useForm,
+} from "react-hook-form";
 import type { z } from "zod";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
 import { Badge } from "@/components/ui/badge";
@@ -36,15 +45,31 @@ import {
 	FormLabel,
 	FormMessage,
 } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
 import { ResponsiveDialogDrawer } from "@/components/ui/responsive-dialog-drawer";
-import type { PartRow } from "@/lib/services/inventory";
+import type { PartRow, StockAdjustment } from "@/lib/services/inventory";
 import { cn } from "@/lib/utils";
 import { useAdjustPartStock } from "../store";
 import { STOCK_STATUS_STYLES } from "../table/cells";
 import { getStockStatus, STOCK_STATUS_KEYS } from "../table/data";
 import { useApiErrorToast } from "./api-feedback";
 
-type AdjustStockValues = z.infer<typeof adjustPartStockSchema>;
+/** The stepper's signed amount, sent as an entry or an exit. */
+const deltaFormSchema = adjustPartStockSchema.extend({
+	reason: stockReasonSchema,
+});
+
+type AdjustStockValues = z.infer<typeof deltaFormSchema>;
+type CountStockValues = z.infer<typeof stockCorrectionSchema>;
+type AdjustMode = "delta" | "count";
+
+/** A signed amount as the movement the API records. */
+export function toAdjustment(delta: number, reason?: string): StockAdjustment {
+	const trimmed = reason?.trim() || undefined;
+	return delta > 0
+		? { type: "manual_entry", quantity: delta, reason: trimmed }
+		: { type: "manual_exit", quantity: -delta, reason: trimmed };
+}
 type AdjustablePart = Pick<PartRow, "id" | "name" | "stock" | "minStock">;
 
 const QUICK_STEPS = [-10, -5, 5, 10] as const;
@@ -216,6 +241,180 @@ function SubmitIcon({ delta, pending }: { delta: number; pending: boolean }) {
 	return <Save />;
 }
 
+/** Optional free text saved with the movement. */
+function ReasonField<T extends FieldValues>({
+	control,
+	name,
+}: {
+	control: Control<T>;
+	name: Path<T>;
+}) {
+	const { t } = useTranslation();
+	return (
+		<FormField
+			control={control}
+			name={name}
+			render={({ field }) => (
+				<FormItem>
+					<FormLabel>{t("parts.stockAdjustment.reasonLabel")}</FormLabel>
+					<FormControl>
+						<Input
+							{...field}
+							autoComplete="off"
+							maxLength={255}
+							placeholder={t("parts.stockAdjustment.reasonPlaceholder")}
+							value={field.value ?? ""}
+						/>
+					</FormControl>
+					<FormMessage />
+				</FormItem>
+			)}
+		/>
+	);
+}
+
+/** Add or remove units with the stepper, or set the stock to what was counted. */
+function ModeSwitch({
+	mode,
+	onChange,
+}: {
+	mode: AdjustMode;
+	onChange: (mode: AdjustMode) => void;
+}) {
+	const { t } = useTranslation();
+	const options: { value: AdjustMode; label: string }[] = [
+		{ value: "delta", label: t("parts.stockAdjustment.modeDelta") },
+		{ value: "count", label: t("parts.stockAdjustment.modeCount") },
+	];
+
+	return (
+		<fieldset className="m-0 grid min-w-0 grid-cols-2 gap-1 rounded-lg border-0 bg-muted p-1">
+			<legend className="sr-only">
+				{t("parts.stockAdjustment.modeLabel")}
+			</legend>
+			{options.map((option) => (
+				<label
+					className={cn(
+						"cursor-pointer rounded-md px-3 py-1.5 text-center font-medium text-sm transition-colors",
+						"has-focus-visible:ring-2 has-focus-visible:ring-ring",
+						mode === option.value
+							? "bg-background shadow-xs"
+							: "text-muted-foreground hover:text-foreground"
+					)}
+					key={option.value}
+				>
+					<input
+						checked={mode === option.value}
+						className="sr-only"
+						name="stock-adjustment-mode"
+						onChange={() => onChange(option.value)}
+						type="radio"
+						value={option.value}
+					/>
+					{option.label}
+				</label>
+			))}
+		</fieldset>
+	);
+}
+
+/** Type the units on the shelf; the difference is recorded as a correction. */
+function CountStockForm({
+	part,
+	onDone,
+}: {
+	part: AdjustablePart;
+	onDone: () => void;
+}) {
+	const { t } = useTranslation();
+	const adjustStock = useAdjustPartStock();
+	const toastError = useApiErrorToast();
+	const form = useForm<CountStockValues>({
+		resolver: zodResolver(stockCorrectionSchema),
+		mode: "onSubmit",
+		defaultValues: { type: "correction", reason: "" },
+	});
+
+	const counted = form.watch("countedStock");
+	const hasCount = typeof counted === "number" && !Number.isNaN(counted);
+	const next = hasCount ? counted : part.stock;
+	const unchanged = hasCount && counted === part.stock;
+	const canSubmit = hasCount && !unchanged && !adjustStock.isPending;
+
+	async function onSubmit(values: CountStockValues) {
+		try {
+			await adjustStock.mutateAsync({
+				id: part.id,
+				adjustment: {
+					type: "correction",
+					countedStock: values.countedStock,
+					reason: values.reason?.trim() || undefined,
+				},
+			});
+			toast.success({ text: t("parts.stockAdjustment.success") });
+			onDone();
+		} catch (error) {
+			toastError(error);
+		}
+	}
+
+	return (
+		<Form {...form}>
+			<form className="space-y-5" onSubmit={form.handleSubmit(onSubmit)}>
+				<FormField
+					control={form.control}
+					name="countedStock"
+					render={({ field }) => (
+						<FormItem>
+							<FormLabel>{t("parts.stockAdjustment.countedLabel")}</FormLabel>
+							<FormControl>
+								<Input
+									autoComplete="off"
+									autoFocus
+									className="h-12 text-center font-semibold text-2xl tabular-nums"
+									inputMode="numeric"
+									min={0}
+									name={field.name}
+									onBlur={field.onBlur}
+									onChange={(e) => {
+										const value = e.target.value;
+										field.onChange(value === "" ? undefined : Number(value));
+									}}
+									placeholder={String(part.stock)}
+									ref={field.ref}
+									type="number"
+									value={field.value ?? ""}
+								/>
+							</FormControl>
+							<FormDescription>
+								{t("parts.stockAdjustment.countedDescription")}
+							</FormDescription>
+							<FormMessage />
+						</FormItem>
+					)}
+				/>
+
+				<StockPreview delta={next - part.stock} next={next} part={part} />
+
+				{unchanged && (
+					<output className="block text-muted-foreground text-sm">
+						{t("parts.stockAdjustment.countUnchanged")}
+					</output>
+				)}
+
+				<ReasonField control={form.control} name="reason" />
+
+				<Button className="w-full" disabled={!canSubmit} type="submit">
+					{hasCount && !unchanged
+						? t("parts.stockAdjustment.submitCount", { count: counted })
+						: t("parts.stockAdjustment.submit")}{" "}
+					<SubmitIcon delta={0} pending={adjustStock.isPending} />
+				</Button>
+			</form>
+		</Form>
+	);
+}
+
 function AdjustStockForm({
 	part,
 	onDone,
@@ -230,8 +429,9 @@ function AdjustStockForm({
 	const [scope, animate] = useAnimate();
 
 	const form = useForm<AdjustStockValues>({
-		resolver: zodResolver(adjustPartStockSchema),
+		resolver: zodResolver(deltaFormSchema),
 		mode: "onSubmit",
+		defaultValues: { reason: "" },
 	});
 
 	const delta = parseDelta(text) ?? 0;
@@ -253,7 +453,10 @@ function AdjustStockForm({
 
 	async function onSubmit(values: AdjustStockValues) {
 		try {
-			await adjustStock.mutateAsync({ id: part.id, delta: values.delta });
+			await adjustStock.mutateAsync({
+				id: part.id,
+				adjustment: toAdjustment(values.delta, values.reason),
+			});
 			toast.success({ text: t("parts.stockAdjustment.success") });
 			onDone();
 		} catch (error) {
@@ -382,6 +585,8 @@ function AdjustStockForm({
 					)}
 				</AnimatePresence>
 
+				<ReasonField control={form.control} name="reason" />
+
 				<Button className="w-full" disabled={!canSubmit} type="submit">
 					{delta === 0 || insufficient
 						? t("parts.stockAdjustment.submit")
@@ -398,10 +603,15 @@ function AdjustStockForm({
 	);
 }
 
-/** Adds or removes units of a part. Stock never changes through the part form. */
+/**
+ * Adds or removes units of a part, or sets its stock to a count. Every change
+ * is recorded as a movement; stock never changes through the part form.
+ */
 export function AdjustStockDialog({ part }: { part: AdjustablePart }) {
 	const { t } = useTranslation();
 	const [open, setOpen] = useState(false);
+	const [mode, setMode] = useState<AdjustMode>("delta");
+	const close = () => setOpen(false);
 
 	return (
 		<ResponsiveDialogDrawer
@@ -427,7 +637,14 @@ export function AdjustStockDialog({ part }: { part: AdjustablePart }) {
 		>
 			{open && (
 				<MotionConfig reducedMotion="user">
-					<AdjustStockForm onDone={() => setOpen(false)} part={part} />
+					<div className="space-y-5">
+						<ModeSwitch mode={mode} onChange={setMode} />
+						{mode === "delta" ? (
+							<AdjustStockForm onDone={close} part={part} />
+						) : (
+							<CountStockForm onDone={close} part={part} />
+						)}
+					</div>
 				</MotionConfig>
 			)}
 		</ResponsiveDialogDrawer>

@@ -10,7 +10,14 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { AxiosError } from "axios";
-import { HandCoins, Loader2, Minus, Plus, Trash2 } from "lucide-react";
+import {
+	HandCoins,
+	Loader2,
+	Minus,
+	PackageCheck,
+	Plus,
+	Trash2,
+} from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { estimatesKey } from "@/components/dashboard/estimates/use-estimate-actions";
@@ -41,6 +48,7 @@ import {
 import { useSession } from "@/lib/hooks/use-session";
 import { SAMPLE_ORDER_ITEMS } from "@/lib/samples";
 import { estimatesApi } from "@/lib/services/estimates";
+import { inventoryApi } from "@/lib/services/inventory";
 import {
 	type ServiceOrderItem,
 	type ServiceOrderItems as ServiceOrderItemsData,
@@ -118,6 +126,69 @@ function useItemChange(serviceOrderId: string) {
 	return { change, busy: changing > 0 };
 }
 
+function useCanAdjustStock() {
+	const { session } = useSession();
+	return createAbility(session?.company?.role ?? "guest").can(
+		permissions.inventory.adjust
+	);
+}
+
+/**
+ * Take from the stock the part lines that were short when the order was
+ * approved (the part arrived since). Lines still without stock stay short.
+ */
+function ConsumeShortPartsButton({
+	serviceOrderId,
+}: {
+	serviceOrderId: string;
+}) {
+	const { t } = useTranslation();
+	const { subdomain } = useParams<{ subdomain: string }>();
+	const queryClient = useQueryClient();
+	const toastError = useApiErrorToast();
+
+	const consume = useMutation({
+		mutationFn: () =>
+			inventoryApi.consumeServiceOrderParts(subdomain, serviceOrderId),
+		onSuccess: ({ short }) => {
+			if (short.length > 0) {
+				toast.info({
+					text: t("serviceOrders.items.consumeStillShort", {
+						count: short.length,
+					}),
+				});
+			} else {
+				toast.success({ text: t("serviceOrders.items.consumeSuccess") });
+			}
+			return Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: itemsKey(subdomain, serviceOrderId),
+				}),
+				queryClient.invalidateQueries({ queryKey: ["inventory", subdomain] }),
+			]);
+		},
+		onError: toastError,
+	});
+
+	return (
+		<Button
+			className="w-full"
+			disabled={consume.isPending}
+			onClick={() => consume.mutate()}
+			size="sm"
+			type="button"
+			variant="outline"
+		>
+			{consume.isPending ? (
+				<Loader2 className="animate-spin" />
+			) : (
+				<PackageCheck />
+			)}
+			{t("serviceOrders.items.consumeShort")}
+		</Button>
+	);
+}
+
 /** The "add item" control for the card header, for who can edit the order. */
 export function ServiceOrderAddItem({
 	serviceOrderId,
@@ -152,6 +223,7 @@ export function ServiceOrderItems({
 }) {
 	const { t, format } = useTranslation();
 	const canEdit = useCanEditItems();
+	const canAdjustStock = useCanAdjustStock();
 	const query = useItems(serviceOrderId);
 	const { isPending, error } = query;
 	const { change, busy } = useItemChange(serviceOrderId);
@@ -228,6 +300,11 @@ export function ServiceOrderItems({
 						})}
 					</div>
 				)}
+
+				{canAdjustStock &&
+					data.items.some((line) => line.stockStatus === "short") && (
+						<ConsumeShortPartsButton serviceOrderId={serviceOrderId} />
+					)}
 
 				<dl className="space-y-1 border-t pt-3 text-2xs">
 					<div className="flex justify-between text-muted-foreground">
@@ -381,6 +458,7 @@ function ItemRow({
 							? t("serviceOrders.items.part")
 							: t("serviceOrders.items.service")}
 					</Badge>
+					<StockBadge status={item.stockStatus} />
 				</div>
 				<span className="text-muted-foreground tabular-nums">
 					{item.quantity} × {format.currency(item.unitPrice)}
@@ -430,6 +508,34 @@ function ItemRow({
 			) : null}
 		</div>
 	);
+}
+
+/** Whether a part line left the stock, once the order is approved. */
+function StockBadge({ status }: { status?: ServiceOrderItem["stockStatus"] }) {
+	const { t } = useTranslation();
+
+	if (status === "short") {
+		return (
+			<Badge
+				className="border-amber-500/40 bg-amber-500/10 text-[0.625rem] text-amber-700 dark:text-amber-400"
+				title={t("serviceOrders.items.stockShortHint")}
+				variant="outline"
+			>
+				{t("serviceOrders.items.stockShort")}
+			</Badge>
+		);
+	}
+	if (status === "consumed") {
+		return (
+			<Badge
+				className="text-[0.625rem] text-muted-foreground"
+				variant="outline"
+			>
+				{t("serviceOrders.items.stockConsumed")}
+			</Badge>
+		);
+	}
+	return null;
 }
 
 /** Catalog search; parts and services missing from the catalog are created in their own forms. */

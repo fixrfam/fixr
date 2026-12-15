@@ -122,6 +122,14 @@ export const serviceOrders = {
 		finishedDescription: "Ready for pickup, then delivered",
 	},
 	items: {
+		stockConsumed: "Taken from stock",
+		stockShort: "Out of stock",
+		stockShortHint:
+			"This part didn't have enough stock when the order was approved.",
+		consumeShort: "Take the missing parts from stock",
+		consumeSuccess: "The parts were taken from stock.",
+		consumeStillShort_one: "{{count}} part is still out of stock.",
+		consumeStillShort_other: "{{count}} parts are still out of stock.",
 		title: "Parts and services",
 		description: "What this repair uses, with the price charged.",
 		add: "Add item",

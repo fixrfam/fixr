@@ -1,0 +1,43 @@
+export const inventory = {
+	page: {
+		title: "Inventory",
+		description: "How many units of each part you have, and every change to it",
+	},
+	summary: {
+		label: "Inventory summary",
+		totalValue: "Stock value",
+		lowStock: "Below minimum",
+		outOfStock: "Out of stock",
+		movements: "Units moved",
+		comparedTo: "vs 30 days ago",
+		noChange: "No change in 30 days",
+		valueEstimate:
+			"Estimated at today's cost prices: past costs aren't recorded.",
+		mostUrgent: "Most urgent: {{name}} ({{stock}}/{{min}})",
+		ordersWaiting_one: "{{count}} order waiting for a part",
+		ordersWaiting_other: "{{count}} orders waiting for a part",
+		entries_one: "{{count}} in",
+		entries_other: "{{count}} in",
+		exits_one: "{{count}} out",
+		exits_other: "{{count}} out",
+	},
+	history: {
+		trigger: "History",
+		triggerLabel: "Stock history of {{name}}",
+		title: "Stock history",
+		description: "Every change to the stock of {{name}}, newest first.",
+		empty: "No movements yet. Changes to this part's stock show up here.",
+		loadMore: "Load more",
+		balance: "Stock: {{count}}",
+		system: "Automatic",
+		serviceOrder: "Order #{{number}}",
+		purchaseOrder: "Purchase order #{{number}}",
+	},
+	movementTypes: {
+		manual_entry: "Entry",
+		manual_exit: "Exit",
+		correction: "Count correction",
+		service_order: "Used in an order",
+		purchase_order: "Received from supplier",
+	},
+} as const;

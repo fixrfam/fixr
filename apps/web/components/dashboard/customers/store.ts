@@ -27,14 +27,21 @@ export function useSubdomain() {
 	return useParams<{ subdomain: string }>().subdomain;
 }
 
-/** Customers, devices and service orders show each other: a change refreshes all three. */
+/** Customers, devices, service orders and the stock show each other: a change refreshes them all. */
 export function useInvalidateRepairs() {
 	const queryClient = useQueryClient();
 	const subdomain = useSubdomain();
 
 	return () =>
 		Promise.all(
-			["customers", "devices", "service-orders"].map((key) =>
+			// An order's status moves its device and, from approval on, its parts' stock.
+			[
+				"customers",
+				"devices",
+				"service-orders",
+				"service-order-items",
+				"inventory",
+			].map((key) =>
 				queryClient.invalidateQueries({ queryKey: [key, subdomain] })
 			)
 		);

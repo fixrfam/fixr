@@ -3,6 +3,7 @@
 import { createAbility, permissions } from "@fixr/permissions";
 import {
 	keepPreviousData,
+	useInfiniteQuery,
 	useMutation,
 	useQueries,
 	useQuery,
@@ -17,6 +18,7 @@ import {
 	type PartRow,
 	type ServiceListParams,
 	type ServiceRow,
+	type StockAdjustment,
 	type SupplierListParams,
 } from "@/lib/services/inventory";
 import type { ServiceTableRow } from "./table/data";
@@ -34,7 +36,13 @@ export const inventoryKeys = {
 		["inventory", subdomain, "service", id] as const,
 	suppliers: (subdomain: string, params: SupplierListParams) =>
 		["inventory", subdomain, "suppliers", params] as const,
+	summary: (subdomain: string) => ["inventory", subdomain, "summary"] as const,
+	movements: (subdomain: string, partId: string) =>
+		["inventory", subdomain, "movements", partId] as const,
 };
+
+/** Movements per page in a part's history. */
+export const MOVEMENTS_PAGE_SIZE = 10;
 
 /** How many options a picker or a filter loads per search. */
 export const PICKER_PAGE_SIZE = 20;
@@ -245,9 +253,36 @@ export function useUpdatePart() {
 
 export function useAdjustPartStock() {
 	return useInventoryMutation(
-		(subdomain, { id, delta }: { id: string; delta: number }) =>
-			inventoryApi.adjustPartStock(subdomain, id, delta)
+		(
+			subdomain,
+			{ id, adjustment }: { id: string; adjustment: StockAdjustment }
+		) => inventoryApi.adjustPartStock(subdomain, id, adjustment)
 	);
+}
+
+/** Low, out of stock and the stock value, for the top of the inventory page. */
+export function useInventorySummary() {
+	const subdomain = useSubdomain();
+	return useQuery({
+		queryKey: inventoryKeys.summary(subdomain),
+		queryFn: () => inventoryApi.getInventorySummary(subdomain),
+	});
+}
+
+/** A part's movements, newest first, one page more at a time. */
+export function useStockMovements(partId: string) {
+	const subdomain = useSubdomain();
+	return useInfiniteQuery({
+		queryKey: inventoryKeys.movements(subdomain, partId),
+		queryFn: ({ pageParam }) =>
+			inventoryApi.listStockMovements(subdomain, {
+				page: pageParam,
+				perPage: MOVEMENTS_PAGE_SIZE,
+				partId,
+			}),
+		initialPageParam: 1,
+		getNextPageParam: (last) => last.pagination.next_page ?? undefined,
+	});
 }
 
 export function useCreateService() {

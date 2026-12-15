@@ -91,4 +91,50 @@ describe("PartsTable", () => {
 			})
 		);
 	});
+
+	describe("inventory (stock) variant", () => {
+		const part = [...mockParts].sort((a, b) =>
+			a.name.localeCompare(b.name)
+		)[0]!;
+
+		it("shows quantities and history, without prices or creating parts", async () => {
+			render(<PartsTable variant="stock" />);
+
+			expect(await screen.findByText(part.name)).toBeInTheDocument();
+			expect(
+				screen.getByRole("button", {
+					name: t("inventory.history.triggerLabel", { name: part.name }),
+				})
+			).toBeInTheDocument();
+			expect(
+				screen.getByRole("button", {
+					name: t("parts.stockAdjustment.triggerLabel", { name: part.name }),
+				})
+			).toBeInTheDocument();
+			expect(
+				screen.queryByRole("columnheader", {
+					name: t("parts.table.headers.salePrice"),
+				})
+			).not.toBeInTheDocument();
+			expect(
+				screen.queryByRole("link", { name: t("parts.table.create") })
+			).not.toBeInTheDocument();
+			expect(
+				screen.queryByRole("link", {
+					name: t("parts.table.editLabel", { name: part.name }),
+				})
+			).not.toBeInTheDocument();
+		});
+
+		it("lets a technician read the stock without adjusting it", async () => {
+			render(<PartsTable variant="stock" />, { role: "technician" });
+
+			expect(await screen.findByText(part.name)).toBeInTheDocument();
+			expect(
+				screen.queryByRole("button", {
+					name: t("parts.stockAdjustment.triggerLabel", { name: part.name }),
+				})
+			).not.toBeInTheDocument();
+		});
+	});
 });

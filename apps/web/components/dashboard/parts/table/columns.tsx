@@ -3,6 +3,7 @@ import { permissions } from "@fixr/permissions";
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { useMemo } from "react";
 import { DataTableColumnHeader } from "@/components/ui/data-table-column-header";
+import { StockHistoryDialog } from "../../inventory/stock-history-dialog";
 import { AdjustStockDialog } from "../forms/adjust-stock-dialog";
 import { useCatalogAbility } from "../store";
 import {
@@ -19,14 +20,28 @@ import type { PartTableRow } from "./data";
 
 const partColumnHelper = createColumnHelper<PartTableRow>();
 
-export function usePartColumns(subdomain: string): ColumnDef<PartTableRow>[] {
+/**
+ * `catalog` is the parts page (prices, edit). `stock` is the inventory page:
+ * quantities only, with the stock history instead of editing.
+ */
+export type PartsTableVariant = "catalog" | "stock";
+
+/** Columns the inventory page leaves out: it's about quantities, not prices. */
+const PRICE_COLUMNS = new Set(["costPrice", "salePrice"]);
+
+export function usePartColumns(
+	subdomain: string,
+	variant: PartsTableVariant = "catalog"
+): ColumnDef<PartTableRow>[] {
 	const { t } = useTranslation();
 	const ability = useCatalogAbility();
-	const canEdit = ability.can(permissions.parts.update);
+	const stockView = variant === "stock";
+	const canEdit = !stockView && ability.can(permissions.parts.update);
 	const canAdjust = ability.can(permissions.inventory.adjust);
+	const canReadHistory = stockView && ability.can(permissions.inventory.read);
 
-	return useMemo(
-		() => [
+	return useMemo(() => {
+		const columns = [
 			partColumnHelper.accessor("sku", {
 				header: ({ column }) => (
 					<DataTableColumnHeader
@@ -115,7 +130,7 @@ export function usePartColumns(subdomain: string): ColumnDef<PartTableRow>[] {
 				meta: { label: t("parts.table.headers.supplier") },
 			}),
 			// Shown only to roles with at least one of the row actions.
-			...(canEdit || canAdjust
+			...(canEdit || canAdjust || canReadHistory
 				? [
 						partColumnHelper.display({
 							id: "actions",
@@ -129,6 +144,7 @@ export function usePartColumns(subdomain: string): ColumnDef<PartTableRow>[] {
 							cell: ({ row }) => (
 								<div className="flex items-center gap-2">
 									{canAdjust && <AdjustStockDialog part={row.original} />}
+									{canReadHistory && <StockHistoryDialog part={row.original} />}
 									{canEdit && (
 										<EditCell
 											href={`/parts/${row.original.id}/edit`}
@@ -145,7 +161,15 @@ export function usePartColumns(subdomain: string): ColumnDef<PartTableRow>[] {
 						}),
 					]
 				: []),
-		],
-		[subdomain, t, canEdit, canAdjust]
-	) as ColumnDef<PartTableRow>[];
+		] as ColumnDef<PartTableRow>[];
+
+		return stockView
+			? columns.filter(
+					(column) =>
+						!PRICE_COLUMNS.has(
+							(column as { accessorKey?: string }).accessorKey ?? ""
+						)
+				)
+			: columns;
+	}, [subdomain, t, canEdit, canAdjust, canReadHistory, stockView]);
 }

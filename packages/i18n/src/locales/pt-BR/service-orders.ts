@@ -127,6 +127,14 @@ export const serviceOrders: Translated<typeof source> = {
 		finishedDescription: "Pronto para retirada, depois entregue",
 	},
 	items: {
+		stockConsumed: "Baixada do estoque",
+		stockShort: "Em falta",
+		stockShortHint:
+			"Esta peça não tinha estoque suficiente quando a OS foi aprovada.",
+		consumeShort: "Dar baixa nas peças em falta",
+		consumeSuccess: "As peças saíram do estoque.",
+		consumeStillShort_one: "{{count}} peça continua em falta.",
+		consumeStillShort_other: "{{count}} peças continuam em falta.",
 		title: "Peças e serviços",
 		description: "O que este reparo usa, com o preço cobrado.",
 		add: "Adicionar item",
