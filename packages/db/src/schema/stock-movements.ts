@@ -20,10 +20,7 @@ export const stockMovementTypeValues = [
 	"purchase_order",
 ] as const;
 
-export const stockMovementTypeEnum = mysqlEnum(
-	"type",
-	stockMovementTypeValues
-);
+export const stockMovementTypeEnum = mysqlEnum("type", stockMovementTypeValues);
 
 /**
  * Every change to a part's stock: what kind, how many (signed: positive
@@ -68,9 +65,6 @@ export const stockMovements = mysqlTable(
 			.notNull(),
 	},
 	(table) => [
-		index("stock_movements_part_created_idx").on(
-			table.partId,
-			table.createdAt
-		),
+		index("stock_movements_part_created_idx").on(table.partId, table.createdAt),
 	]
 );
