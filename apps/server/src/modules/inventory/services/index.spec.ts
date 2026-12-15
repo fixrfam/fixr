@@ -2,7 +2,11 @@ import { createId } from "@paralleldrive/cuid2";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { asReply, createFakeReply } from "@/test/helpers/fake-reply";
 
-const { repo, partsRepo } = vi.hoisted(() => ({
+const { repo, partsRepo, pagination } = vi.hoisted(() => ({
+	pagination: {
+		getPaginatedRecords: vi.fn(async (): Promise<unknown[]> => []),
+		getPaginatedCount: vi.fn(async () => 0),
+	},
 	repo: {
 		queryPartOfCompany: vi.fn(
 			async (): Promise<{ id: string } | null> => ({ id: "PART" })
@@ -22,7 +26,18 @@ const { repo, partsRepo } = vi.hoisted(() => ({
 			})
 		),
 		queryServiceOrderForUpdate: vi.fn(),
-		queryPendingPartLines: vi.fn(async (): Promise<unknown[]> => []),
+		queryPendingPartLines: vi.fn(
+			async (): Promise<
+				{ id: string; partId: string | null; quantity: number }[]
+			> => []
+		),
+		buildMovementsFilter: vi.fn(() => "FILTER"),
+		movementsOrder: vi.fn(() => ["ORDER"]),
+		querySummary: vi.fn(async () => ({
+			lowStock: 2,
+			outOfStock: 1,
+			totalValue: 300,
+		})),
 	},
 	partsRepo: { queryPartById: vi.fn(async () => ({ id: "PART", stock: 15 })) },
 }));
@@ -33,6 +48,10 @@ vi.mock("../repositories", () => ({
 	stockMovementsListSelect: {},
 }));
 vi.mock("../../parts/repositories", () => ({ PartsRepository: partsRepo }));
+vi.mock("../../../core/lib/pagination", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	...pagination,
+}));
 vi.mock("../../../core/lib/transaction", () => ({
 	inTransaction: (work: (tx: unknown) => unknown) => work("TX"),
 }));
@@ -177,6 +196,125 @@ describe("InventoryService.consumeServiceOrder", () => {
 
 		await expect(call()).rejects.toMatchObject({
 			code: "service_order_not_found",
+		});
+	});
+});
+
+describe("InventoryService company scope", () => {
+	it("refuses a caller without a company", async () => {
+		await expect(
+			InventoryService.getSummary({
+				userJwt: { ...userJwt, company: undefined },
+				subdomain: "fixr",
+				response: asReply(createFakeReply()),
+			})
+		).rejects.toMatchObject({ code: "company_not_found" });
+	});
+
+	it("refuses another company's subdomain", async () => {
+		await expect(
+			InventoryService.getSummary({
+				userJwt,
+				subdomain: "other",
+				response: asReply(createFakeReply()),
+			})
+		).rejects.toMatchObject({ code: "not_allowed" });
+	});
+});
+
+describe("InventoryService.getSummary", () => {
+	it("returns the company's counts", async () => {
+		const reply = createFakeReply();
+
+		await InventoryService.getSummary({
+			userJwt,
+			subdomain: "fixr",
+			response: asReply(reply),
+		});
+
+		expect(repo.querySummary).toHaveBeenCalledWith(companyId);
+		expect(reply.state.body).toMatchObject({
+			code: "get_inventory_summary_success",
+			data: { lowStock: 2, outOfStock: 1, totalValue: 300 },
+		});
+	});
+});
+
+describe("InventoryService.listMovements", () => {
+	it("lists the company's movements, 20 per page by default", async () => {
+		pagination.getPaginatedRecords.mockResolvedValueOnce([{ id: "M1" }]);
+		pagination.getPaginatedCount.mockResolvedValueOnce(1);
+		const reply = createFakeReply();
+
+		await InventoryService.listMovements({
+			userJwt,
+			subdomain: "fixr",
+			page: 1,
+			partId: "PART",
+			response: asReply(reply),
+		});
+
+		expect(repo.buildMovementsFilter).toHaveBeenCalledWith(companyId, {
+			partId: "PART",
+			type: undefined,
+		});
+		expect(pagination.getPaginatedRecords).toHaveBeenCalledWith(
+			expect.objectContaining({ skip: 0, take: 20 })
+		);
+		expect(reply.state.body).toMatchObject({
+			code: "list_stock_movements_success",
+			data: { records: [{ id: "M1", purchaseOrder: null }] },
+		});
+	});
+
+	it("refuses a page past the last one", async () => {
+		pagination.getPaginatedCount.mockResolvedValueOnce(3);
+
+		await expect(
+			InventoryService.listMovements({
+				userJwt,
+				subdomain: "fixr",
+				page: 9,
+				perPage: 5,
+				response: asReply(createFakeReply()),
+			})
+		).rejects.toMatchObject({ code: "page_out_of_bounds" });
+	});
+});
+
+describe("InventoryService.consumeServiceOrder, approved", () => {
+	it("takes the pending lines and reports the short ones", async () => {
+		repo.queryServiceOrderForUpdate.mockResolvedValueOnce({
+			id: "SO",
+			status: "approved",
+		});
+		repo.queryPendingPartLines.mockResolvedValueOnce([
+			{ id: "L1", partId: "P1", quantity: 1 },
+			{ id: "L2", partId: "P2", quantity: 9 },
+			{ id: "L3", partId: null, quantity: 1 },
+		]);
+		repo.move
+			.mockResolvedValueOnce({
+				id: "M",
+				type: "service_order",
+				quantity: -1,
+				balanceAfter: 0,
+				reason: null,
+			})
+			.mockResolvedValueOnce(null as never);
+		const reply = createFakeReply();
+
+		await InventoryService.consumeServiceOrder({
+			userJwt,
+			subdomain: "fixr",
+			serviceOrderId: "SO",
+			response: asReply(reply),
+		});
+
+		expect(repo.move).toHaveBeenCalledTimes(2);
+		expect(reply.state.body).toMatchObject({
+			code: "consume_service_order_parts_success",
+			data: { consumed: ["L1"], short: ["L2"] },
 		});
 	});
 });
