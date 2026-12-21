@@ -1,6 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { sql } from "drizzle-orm";
 import {
+	foreignKey,
 	index,
 	int,
 	mysqlEnum,
@@ -10,6 +11,7 @@ import {
 } from "drizzle-orm/mysql-core";
 import { employees } from "./employees";
 import { parts } from "./parts";
+import { purchaseOrderItems } from "./purchase-orders";
 import { serviceOrderItems } from "./service-order-items";
 
 export const stockMovementTypeValues = [
@@ -35,6 +37,9 @@ export const stockMovementTypeEnum = mysqlEnum("type", stockMovementTypeValues);
  * `service_order_item_id` is set on `service_order` movements only, and is
  * unique: a part line of an order is taken from the stock at most once. A line
  * of an approved order without a movement is short of stock.
+ *
+ * `purchase_order_item_id` is set on `purchase_order` movements only. An item
+ * can be received in parts, so it may have several movements.
  */
 export const stockMovements = mysqlTable(
 	"stock_movements",
@@ -59,6 +64,7 @@ export const stockMovements = mysqlTable(
 		})
 			.references(() => serviceOrderItems.id, { onDelete: "set null" })
 			.unique(),
+		purchaseOrderItemId: varchar("purchase_order_item_id", { length: 25 }),
 		// Milliseconds, so movements made in the same second keep their order.
 		createdAt: timestamp("created_at", { fsp: 3 })
 			.default(sql`now(3)`)
@@ -66,5 +72,14 @@ export const stockMovements = mysqlTable(
 	},
 	(table) => [
 		index("stock_movements_part_created_idx").on(table.partId, table.createdAt),
+		index("stock_movements_purchase_order_item_idx").on(
+			table.purchaseOrderItemId
+		),
+		// Named: the default name is longer than MySQL's 64 characters.
+		foreignKey({
+			name: "stock_movements_purchase_order_item_fk",
+			columns: [table.purchaseOrderItemId],
+			foreignColumns: [purchaseOrderItems.id],
+		}).onDelete("set null"),
 	]
 );

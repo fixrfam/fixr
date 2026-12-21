@@ -13,6 +13,7 @@ export * from "./models";
 export * from "./one-time-tokens";
 export * from "./parts";
 export * from "./portal";
+export * from "./purchase-orders";
 export * from "./refresh-tokens";
 export * from "./service-order-assignments";
 export * from "./service-order-history";

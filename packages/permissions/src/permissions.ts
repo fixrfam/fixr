@@ -72,6 +72,13 @@ export const permissions = {
 		read: "inventory:read",
 		adjust: "inventory:adjust",
 	},
+	purchaseOrders: {
+		read: "purchaseOrders:read",
+		create: "purchaseOrders:create",
+		update: "purchaseOrders:update",
+		send: "purchaseOrders:send",
+		receive: "purchaseOrders:receive",
+	},
 	suppliers: {
 		read: "suppliers:read",
 		create: "suppliers:create",
