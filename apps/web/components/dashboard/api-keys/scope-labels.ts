@@ -12,6 +12,7 @@ const RESOURCE_KEYS: Record<string, StaticTranslationKey> = {
 	inventory: "permissions.resources.inventory",
 	logs: "permissions.resources.logs",
 	parts: "permissions.resources.parts",
+	purchaseOrders: "permissions.resources.purchaseOrders",
 	departments: "permissions.resources.departments",
 	serviceOrders: "permissions.resources.serviceOrders",
 	services: "permissions.resources.services",
@@ -27,8 +28,10 @@ const ACTION_KEYS: Record<string, StaticTranslationKey> = {
 	create: "permissions.actions.create",
 	delete: "permissions.actions.delete",
 	read: "permissions.actions.read",
+	receive: "permissions.actions.receive",
 	revoke: "permissions.actions.revoke",
 	security: "permissions.actions.security",
+	send: "permissions.actions.send",
 	sendToCustomer: "permissions.actions.sendToCustomer",
 	update: "permissions.actions.update",
 };

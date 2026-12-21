@@ -18,6 +18,7 @@ export const permissions: Translated<typeof source> = {
 		services: "Serviços",
 		settings: "Configurações",
 		suppliers: "Fornecedores",
+		purchaseOrders: "Pedidos de compra",
 	},
 	actions: {
 		adjust: "Ajustar",
@@ -30,6 +31,8 @@ export const permissions: Translated<typeof source> = {
 		security: "Segurança",
 		sendToCustomer: "Enviar ao cliente",
 		update: "Editar",
+		send: "Enviar",
+		receive: "Receber",
 	},
 	matrix: {
 		title: "Cargos e permissões",
