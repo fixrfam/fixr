@@ -1,3 +1,5 @@
+// First: the mocks have to be registered before the components load.
+import "@/test/mocks";
 import { createTranslator } from "@fixr/i18n";
 import { mockParts, mockSuppliers } from "@fixr/mock";
 import { screen } from "@testing-library/react";

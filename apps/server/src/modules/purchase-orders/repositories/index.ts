@@ -129,7 +129,11 @@ export class PurchaseOrdersRepository {
 					eq(purchaseOrderItems.unavailable, false)
 				)
 			)
-			.groupBy(purchaseOrderItems.id, purchaseOrders.id)
+			.groupBy(
+				purchaseOrderItems.id,
+				purchaseOrderItems.quantity,
+				purchaseOrders.id
+			)
 			.having(
 				sql`COALESCE(SUM(${stockMovements.quantity}), 0) < ${purchaseOrderItems.quantity}`
 			)
