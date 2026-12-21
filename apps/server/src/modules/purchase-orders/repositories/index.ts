@@ -1,6 +1,7 @@
 import {
 	and,
 	count,
+	type DbExecutor,
 	db,
 	desc,
 	eq,
@@ -126,8 +127,8 @@ export class PurchaseOrdersRepository {
 	}
 
 	/** Lines of an order, each with what already arrived of it. */
-	static async queryItems(purchaseOrderId: string) {
-		const rows = await db
+	static async queryItems(purchaseOrderId: string, executor: DbExecutor = db) {
+		const rows = await executor
 			.select({
 				id: purchaseOrderItems.id,
 				partId: purchaseOrderItems.partId,

@@ -31,6 +31,23 @@ export const messages = {
 			title: "Purchase order cancelled",
 			description: "It will not be received.",
 		},
+		receive_purchase_order_success: {
+			title: "Parts received",
+			description: "The stock was updated.",
+		},
+		purchase_order_item_not_found: {
+			title: "Line not found",
+			description: "This line isn't part of the order.",
+		},
+		purchase_order_receipt_exceeds_ordered: {
+			title: "Too many units",
+			description: "That is more than is still to arrive.",
+		},
+		purchase_order_item_part_deleted: {
+			title: "Part deleted",
+			description:
+				"The part of this line was deleted, so it can't enter the stock.",
+		},
 		purchase_order_not_found: {
 			title: "Purchase order not found",
 			description: "This order does not exist or was removed.",

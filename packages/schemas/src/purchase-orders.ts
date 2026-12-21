@@ -75,6 +75,24 @@ export const patchPurchaseOrderSchema = z.object({
 /** @description Body schema for cancelling an order */
 export const cancelPurchaseOrderSchema = z.object({ note: notes });
 
+/** @description Body schema for receiving the parts of an order, in full or in part */
+export const receivePurchaseOrderSchema = z.object({
+	items: z
+		.array(
+			z.object({
+				itemId: z.string().cuid2(),
+				quantity: purchaseOrderItemSchema.shape.quantity,
+			})
+		)
+		.min(1, i18nMessage("validation.purchaseOrder.itemsRequired"))
+		.max(200, i18nMessage("validation.purchaseOrder.itemsMax", { count: 200 }))
+		.refine(
+			(list) => new Set(list.map((item) => item.itemId)).size === list.length,
+			i18nMessage("validation.purchaseOrder.duplicatePart")
+		),
+	note: notes,
+});
+
 /** @description Query schema for listing purchase orders, newest first */
 export const getPurchaseOrdersQuerySchema = getPaginatedDataSchema
 	.omit({ query: true, sort: true })

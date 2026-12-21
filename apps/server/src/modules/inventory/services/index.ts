@@ -190,14 +190,7 @@ export class InventoryService {
 				error: null,
 				code: "list_stock_movements_success",
 				message: "Stock movements retrieved successfully.",
-				data: paginatedData({
-					// Purchase orders arrive in a later change; the field is already in the contract.
-					records: records.map((record) => ({
-						...(record as object),
-						purchaseOrder: null,
-					})),
-					pagination,
-				}),
+				data: paginatedData({ records, pagination }),
 			})
 		);
 	}

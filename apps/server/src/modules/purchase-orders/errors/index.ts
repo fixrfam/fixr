@@ -37,6 +37,21 @@ export const purchaseOrdersErrors = defineErrors({
 		message: "The order's current status doesn't allow this.",
 		status: 409,
 	},
+	PURCHASE_ORDER_ITEM_NOT_FOUND: {
+		code: "purchase_order_item_not_found",
+		message: "This line isn't part of the order.",
+		status: 404,
+	},
+	PURCHASE_ORDER_RECEIPT_EXCEEDS_ORDERED: {
+		code: "purchase_order_receipt_exceeds_ordered",
+		message: "More units than are still to arrive.",
+		status: 409,
+	},
+	PURCHASE_ORDER_ITEM_PART_DELETED: {
+		code: "purchase_order_item_part_deleted",
+		message: "The part of this line was deleted, so it can't enter the stock.",
+		status: 409,
+	},
 	PURCHASE_ORDER_PAGE_OUT_OF_BOUNDS: {
 		code: "page_out_of_bounds",
 		message: "The requested page exceeds the total number of pages.",

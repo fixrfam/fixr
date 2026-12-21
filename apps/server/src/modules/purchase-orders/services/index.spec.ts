@@ -44,6 +44,7 @@ vi.mock("../../../core/lib/transaction", () => ({
 }));
 
 const { PurchaseOrdersService } = await import(".");
+const { events } = await import("../../../core/events");
 
 const companyId = createId();
 const userJwt = {
@@ -418,5 +419,89 @@ describe("send and PDF", () => {
 			"Content-Disposition",
 			'inline; filename="order.pdf"'
 		);
+	});
+});
+
+describe("receive", () => {
+	const line = (over: object = {}) => ({
+		id: "line-1",
+		partId: "pt-1",
+		quantity: 3,
+		receivedQuantity: 0,
+		unavailable: false,
+		...over,
+	});
+	const receive = (quantity = 3, itemId = "line-1") =>
+		PurchaseOrdersService.receive({
+			...caller().base,
+			purchaseOrderId: orderId,
+			data: { items: [{ itemId, quantity }] },
+		});
+	const emit = vi.spyOn(events, "emit").mockResolvedValue();
+
+	it.each([
+		[3, "received"],
+		[2, "partially_received"],
+	])("after %i of 3 units the order is %s", async (quantity, status) => {
+		repo.lockOrder.mockResolvedValue({ status: "sent" });
+		repo.queryItems.mockResolvedValue([line()]);
+
+		await receive(quantity);
+
+		expect(repo.updateOrder).toHaveBeenCalledWith(
+			"TX",
+			orderId,
+			expect.objectContaining({ status })
+		);
+		expect(emit).toHaveBeenCalledWith(
+			"TX",
+			"purchaseOrder.received",
+			expect.objectContaining({
+				lines: [{ purchaseOrderItemId: "line-1", partId: "pt-1", quantity }],
+			})
+		);
+	});
+
+	it("doesn't wait for a line the supplier doesn't have", async () => {
+		repo.lockOrder.mockResolvedValue({ status: "confirmed" });
+		repo.queryItems.mockResolvedValue([
+			line(),
+			line({ id: "line-2", unavailable: true }),
+		]);
+
+		await receive();
+
+		expect(repo.updateOrder).toHaveBeenCalledWith(
+			"TX",
+			orderId,
+			expect.objectContaining({ status: "received" })
+		);
+	});
+
+	it.each([
+		["draft", line(), 1, "line-1", "purchase_order_invalid_transition"],
+		["sent", line(), 1, "other", "purchase_order_item_not_found"],
+		[
+			"sent",
+			line({ partId: null }),
+			1,
+			"line-1",
+			"purchase_order_item_part_deleted",
+		],
+		[
+			"partially_received",
+			line({ receivedQuantity: 2 }),
+			2,
+			"line-1",
+			"purchase_order_receipt_exceeds_ordered",
+		],
+	])("refuses on a %s order (%#)", async (status, item, quantity, itemId, code) => {
+		repo.lockOrder.mockResolvedValue({ status });
+		repo.queryItems.mockResolvedValue([item]);
+
+		await expect(receive(quantity, itemId)).rejects.toMatchObject({ code });
+
+		expect(repo.updateOrder).not.toHaveBeenCalled();
+		expect(emit).not.toHaveBeenCalled();
 	});
 });

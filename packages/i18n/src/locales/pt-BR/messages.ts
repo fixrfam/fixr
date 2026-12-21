@@ -30,6 +30,23 @@ export const messages: Translated<typeof source> = {
 			title: "Pedido de compra cancelado",
 			description: "Ele não será recebido.",
 		},
+		receive_purchase_order_success: {
+			title: "Peças recebidas",
+			description: "O estoque foi atualizado.",
+		},
+		purchase_order_item_not_found: {
+			title: "Item não encontrado",
+			description: "Este item não faz parte do pedido.",
+		},
+		purchase_order_receipt_exceeds_ordered: {
+			title: "Unidades demais",
+			description: "É mais do que ainda falta chegar.",
+		},
+		purchase_order_item_part_deleted: {
+			title: "Peça apagada",
+			description:
+				"A peça deste item foi apagada, então não pode entrar no estoque.",
+		},
 		purchase_order_not_found: {
 			title: "Pedido de compra não encontrado",
 			description: "Este pedido não existe ou foi removido.",

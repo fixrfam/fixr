@@ -113,6 +113,48 @@ describe("inventory effects", () => {
 		expect(repo.queryPendingPartLines).toHaveBeenCalledWith(tx, "so");
 	});
 
+	it("puts the received lines into the stock, in part order", async () => {
+		await bus().emit(tx, "purchaseOrder.received", {
+			purchaseOrderId: "po",
+			companyId: "co",
+			employeeId: "em",
+			lines: [
+				{ purchaseOrderItemId: "line-2", partId: "pt-2", quantity: 1 },
+				{ purchaseOrderItemId: "line-1", partId: "pt-1", quantity: 4 },
+			],
+		});
+
+		expect(repo.move.mock.calls.map(([, input]) => input)).toEqual([
+			{
+				partId: "pt-1",
+				type: "purchase_order",
+				quantity: 4,
+				employeeId: "em",
+				purchaseOrderItemId: "line-1",
+			},
+			{
+				partId: "pt-2",
+				type: "purchase_order",
+				quantity: 1,
+				employeeId: "em",
+				purchaseOrderItemId: "line-2",
+			},
+		]);
+	});
+
+	it("fails the whole receipt when a part is gone", async () => {
+		repo.move.mockResolvedValueOnce(null as never);
+
+		await expect(
+			bus().emit(tx, "purchaseOrder.received", {
+				purchaseOrderId: "po",
+				companyId: "co",
+				employeeId: null,
+				lines: [{ purchaseOrderItemId: "line-1", partId: "pt-1", quantity: 1 }],
+			})
+		).rejects.toThrow();
+	});
+
 	it("does nothing on moves before approval or after it", async () => {
 		await bus().emit(tx, "serviceOrder.statusChanged", {
 			...statusChange,

@@ -302,3 +302,83 @@ describe("sending to the supplier", () => {
 		expect(response.rawPayload.subarray(0, 5).toString()).toBe("%PDF-");
 	});
 });
+
+describe("receiving", () => {
+	const receive = async () => {
+		const context = await setup();
+		const { create, call, orders, screen, battery } = context;
+		const { id } = await create();
+		await call("POST", `${orders}/${id}/send`);
+		const detail = async () =>
+			(await call("GET", `${orders}/${id}`)).json().data as {
+				status: string;
+				items: { id: string; partId: string; receivedQuantity: number }[];
+			};
+		const { items } = await detail();
+		const lineOf = (partId: string) =>
+			items.find((item) => item.partId === partId)?.id as string;
+		const post = (lines: { itemId: string; quantity: number }[]) =>
+			call("POST", `${orders}/${id}/receipts`, { items: lines });
+		return {
+			...context,
+			detail,
+			post,
+			screenLine: lineOf(screen.id),
+			batteryLine: lineOf(battery.id),
+		};
+	};
+
+	it("moves the stock and the status as the parts arrive", async () => {
+		const { post, detail, call, base, screenLine, batteryLine } =
+			await receive();
+
+		const partial = await post([{ itemId: screenLine, quantity: 2 }]);
+		expect(partial.json().data.status).toBe("partially_received");
+
+		const rest = await post([{ itemId: batteryLine, quantity: 3 }]);
+		expect(rest.json().data.status).toBe("received");
+		expect((await detail()).items.map((item) => item.receivedQuantity)).toEqual(
+			[2, 3]
+		);
+
+		const movements = await call("GET", `${base}/inventory/movements?page=1`);
+		expect(movements.json().data.records).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					type: "purchase_order",
+					quantity: 3,
+					purchaseOrder: expect.objectContaining({ number: 1 }),
+				}),
+			])
+		);
+	});
+
+	it("refuses more than is missing, changing nothing", async () => {
+		const { post, detail, screenLine, batteryLine } = await receive();
+
+		const response = await post([
+			{ itemId: screenLine, quantity: 1 },
+			{ itemId: batteryLine, quantity: 4 },
+		]);
+
+		expect(response.statusCode).toBe(409);
+		expect(response.json().code).toBe("purchase_order_receipt_exceeds_ordered");
+		expect(await detail()).toMatchObject({
+			status: "sent",
+			items: [{ receivedQuantity: 0 }, { receivedQuantity: 0 }],
+		});
+	});
+
+	it("doesn't count the same units twice when received at the same time", async () => {
+		const { post, screenLine } = await receive();
+
+		const responses = await Promise.all([
+			post([{ itemId: screenLine, quantity: 2 }]),
+			post([{ itemId: screenLine, quantity: 2 }]),
+		]);
+
+		expect(responses.map((response) => response.statusCode).sort()).toEqual([
+			200, 409,
+		]);
+	});
+});

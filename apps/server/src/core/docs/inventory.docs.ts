@@ -89,7 +89,7 @@ Optional filters (query string):
 - \`type\`: \`manual_entry\` | \`manual_exit\` | \`correction\` | \`service_order\` | \`purchase_order\`
 - \`page\`, \`perPage\`
 
-\`employee\` is null when the system made the movement (e.g. an estimate approved by the customer). \`serviceOrder\` is set on parts taken by an order.
+\`employee\` is null when the system made the movement (e.g. an estimate approved by the customer). \`serviceOrder\` is set on parts taken by an order, \`purchaseOrder\` on parts that arrived from one.
 
 Requires \`inventory:read\`.
 `,

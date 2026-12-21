@@ -8,6 +8,7 @@ import {
 	purchaseOrderIdParamsSchema,
 	purchaseOrderOrigins,
 	purchaseOrderStatuses,
+	receivePurchaseOrderSchema as receiveBodySchema,
 } from "@fixr/schemas/purchase-orders";
 import { paginatedDataSchema } from "@fixr/schemas/utils";
 import type { FastifySchema } from "fastify";
@@ -186,6 +187,57 @@ Requires \`purchaseOrders:update\`.
 	security: [{ JWT: [] }],
 };
 
+const receivePurchaseOrderDocs: FastifySchema = {
+	tags: ["Purchase orders"],
+	summary: "Receive the parts of a purchase order",
+	description: `
+**Registers what arrived** of an order that is \`sent\`, \`confirmed\`, \`shipped\` or \`partially_received\`. The units enter the stock as \`purchase_order\` movements.
+
+\`quantity\` is what arrived now, at most what is still missing on the line. The order becomes \`received\` once every line the supplier has available arrived in full, and \`partially_received\` until then.
+
+Requires \`purchaseOrders:receive\`.
+`,
+	params: orderParams,
+	body: receiveBodySchema,
+	response: {
+		200: zodResponseSchema({
+			status: 200,
+			error: null,
+			message: "Parts received successfully.",
+			code: "receive_purchase_order_success",
+			data: z.object({
+				status: purchaseOrderStatuses,
+				items: z.array(
+					z.object({ id: z.string(), receivedQuantity: z.number().int() })
+				),
+			}),
+		}).describe("Parts received successfully."),
+		409: z.union([
+			conflictError(
+				"purchase_order_invalid_transition",
+				"The order's current status doesn't allow this."
+			),
+			conflictError(
+				"purchase_order_receipt_exceeds_ordered",
+				"More units than are still to arrive."
+			),
+			conflictError(
+				"purchase_order_item_part_deleted",
+				"The part of this line was deleted, so it can't enter the stock."
+			),
+		]),
+		...companyScopedErrors,
+		404: z.union([
+			orderNotFound,
+			notFoundError(
+				"purchase_order_item_not_found",
+				"This line isn't part of the order."
+			),
+		]),
+	},
+	security: [{ JWT: [] }],
+};
+
 const cancelPurchaseOrderDocs: FastifySchema = {
 	tags: ["Purchase orders"],
 	summary: "Cancel a purchase order",
@@ -269,4 +321,5 @@ export const purchaseOrdersDocs = {
 	createPurchaseOrderSchema: createPurchaseOrderDocs,
 	patchPurchaseOrderSchema: patchPurchaseOrderDocs,
 	cancelPurchaseOrderSchema: cancelPurchaseOrderDocs,
+	receivePurchaseOrderSchema: receivePurchaseOrderDocs,
 };

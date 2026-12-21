@@ -7,6 +7,7 @@ import {
 	getPurchaseOrdersQuerySchema,
 	patchPurchaseOrderSchema,
 	purchaseOrderIdParamsSchema,
+	receivePurchaseOrderSchema,
 } from "@fixr/schemas/purchase-orders";
 import type { FastifyRequest } from "fastify";
 import type { z } from "zod";
@@ -138,6 +139,25 @@ export function purchaseOrdersRoutes(fastify: FastifyTypedInstance) {
 				...caller(request),
 				purchaseOrderId: orderId(request),
 				locale: requestLocale(request),
+				response,
+			});
+		})
+	);
+
+	fastify.post(
+		"/:purchaseOrderId/receipts",
+		{
+			preHandler: [
+				authenticateEmployeeOrApiKey,
+				requirePermission(permissions.purchaseOrders.receive),
+			],
+			schema: purchaseOrdersDocs.receivePurchaseOrderSchema,
+		},
+		withErrorHandler(async (request, response) => {
+			await PurchaseOrdersController.receive({
+				...caller(request),
+				purchaseOrderId: orderId(request),
+				data: receivePurchaseOrderSchema.parse(request.body),
 				response,
 			});
 		})

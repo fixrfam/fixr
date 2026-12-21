@@ -285,7 +285,7 @@ describe("InventoryService.listMovements", () => {
 		);
 		expect(reply.state.body).toMatchObject({
 			code: "list_stock_movements_success",
-			data: { records: [{ id: "M1", purchaseOrder: null }] },
+			data: { records: [{ id: "M1" }] },
 		});
 	});
 

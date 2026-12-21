@@ -16,6 +16,8 @@ import {
 import {
 	employees,
 	parts,
+	purchaseOrderItems,
+	purchaseOrders,
 	serviceOrderItems,
 	serviceOrders,
 	stockMovements,
@@ -36,6 +38,8 @@ export interface MoveInput {
 	employeeId: string | null;
 	/** The part line of a service order, on `service_order` movements only. */
 	serviceOrderItemId?: string | null;
+	/** The line of a purchase order, on `purchase_order` movements only. */
+	purchaseOrderItemId?: string | null;
 }
 
 /** Columns of a movement in the list, with what it points to. */
@@ -49,6 +53,7 @@ export const stockMovementsListSelect = {
 	part: { id: parts.id, sku: parts.sku, name: parts.name },
 	employee: { id: employees.id, name: employees.name },
 	serviceOrder: { id: serviceOrders.id, number: serviceOrders.number },
+	purchaseOrder: { id: purchaseOrders.id, number: purchaseOrders.number },
 };
 
 export const stockMovementsListJoins = [
@@ -71,6 +76,16 @@ export const stockMovementsListJoins = [
 		type: "left" as const,
 		table: serviceOrders,
 		on: eq(serviceOrders.id, serviceOrderItems.serviceOrderId),
+	},
+	{
+		type: "left" as const,
+		table: purchaseOrderItems,
+		on: eq(purchaseOrderItems.id, stockMovements.purchaseOrderItemId),
+	},
+	{
+		type: "left" as const,
+		table: purchaseOrders,
+		on: eq(purchaseOrders.id, purchaseOrderItems.purchaseOrderId),
 	},
 ];
 
@@ -113,6 +128,7 @@ export class InventoryRepository {
 			reason: input.reason ?? null,
 			employeeId: input.employeeId,
 			serviceOrderItemId: input.serviceOrderItemId ?? null,
+			purchaseOrderItemId: input.purchaseOrderItemId ?? null,
 		};
 		await tx.insert(stockMovements).values(movement);
 

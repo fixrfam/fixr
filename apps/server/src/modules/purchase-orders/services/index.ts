@@ -8,10 +8,12 @@ import type {
 	createPurchaseOrderSchema,
 	getPurchaseOrdersQuerySchema,
 	patchPurchaseOrderSchema,
+	receivePurchaseOrderSchema,
 } from "@fixr/schemas/purchase-orders";
 import type { FastifyReply } from "fastify";
 import type { z } from "zod";
 import { redis } from "../../../config/redis";
+import { events } from "../../../core/events";
 import { AppError } from "../../../core/lib/app-error";
 import {
 	getPaginatedCount,
@@ -354,6 +356,108 @@ export class PurchaseOrdersService {
 				code: "cancel_purchase_order_success",
 				message: "Purchase order cancelled successfully.",
 				data: { ...order, supplierNotified },
+			})
+		);
+	}
+
+	/**
+	 * Register what arrived of an order. The order becomes `received` once
+	 * every available line arrived in full, `partially_received` until then.
+	 * The stock follows through `purchaseOrder.received`.
+	 */
+	static async receive({
+		userJwt,
+		subdomain,
+		purchaseOrderId,
+		data,
+		response,
+	}: Caller & {
+		purchaseOrderId: string;
+		data: z.infer<typeof receivePurchaseOrderSchema>;
+	}) {
+		const companyId = PurchaseOrdersService.resolveCompanyId(
+			userJwt,
+			subdomain
+		);
+		const employeeId = await PurchaseOrdersRepository.queryEmployeeId(
+			userJwt.id,
+			companyId
+		);
+
+		const result = await inTransaction(async (tx) => {
+			const order = await PurchaseOrdersRepository.lockOrder(
+				tx,
+				purchaseOrderId,
+				companyId
+			);
+			if (!order) {
+				throw new AppError("PURCHASE_ORDER_NOT_FOUND");
+			}
+			if (!canTransition(order.status, "partially_received")) {
+				throw new AppError("PURCHASE_ORDER_INVALID_TRANSITION");
+			}
+			// Read after the lock, so another receipt's units are counted.
+			const items = await PurchaseOrdersRepository.queryItems(
+				purchaseOrderId,
+				tx
+			);
+			const byId = new Map(items.map((item) => [item.id, item]));
+
+			const lines = data.items.map(({ itemId, quantity }) => {
+				const item = byId.get(itemId);
+				if (!item) {
+					throw new AppError("PURCHASE_ORDER_ITEM_NOT_FOUND");
+				}
+				if (!item.partId) {
+					throw new AppError("PURCHASE_ORDER_ITEM_PART_DELETED");
+				}
+				if (item.receivedQuantity + quantity > item.quantity) {
+					throw new AppError("PURCHASE_ORDER_RECEIPT_EXCEEDS_ORDERED");
+				}
+				item.receivedQuantity += quantity;
+				return { purchaseOrderItemId: itemId, partId: item.partId, quantity };
+			});
+
+			const complete = items.every(
+				(item) => item.unavailable || item.receivedQuantity >= item.quantity
+			);
+			const status = complete ? "received" : "partially_received";
+
+			await PurchaseOrdersRepository.updateOrder(tx, purchaseOrderId, {
+				status,
+				// A second partial receipt keeps the status but still happened.
+				updatedAt: new Date(),
+			});
+			await PurchaseOrdersRepository.insertHistory(tx, purchaseOrderId, {
+				fromStatus: order.status,
+				toStatus: status,
+				actorType: "employee",
+				employeeId,
+				note: data.note || null,
+			});
+			await events.emit(tx, "purchaseOrder.received", {
+				purchaseOrderId,
+				companyId,
+				employeeId,
+				lines,
+			});
+
+			return {
+				status,
+				items: items.map(({ id, receivedQuantity }) => ({
+					id,
+					receivedQuantity,
+				})),
+			};
+		});
+
+		return response.status(200).send(
+			apiResponse({
+				status: 200,
+				error: null,
+				code: "receive_purchase_order_success",
+				message: "Parts received successfully.",
+				data: result,
 			})
 		);
 	}
