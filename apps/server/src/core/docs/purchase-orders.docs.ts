@@ -192,6 +192,8 @@ const cancelPurchaseOrderDocs: FastifySchema = {
 	description: `
 **Cancels an order** that is \`draft\`, \`sent\` or \`confirmed\`. An optional \`note\` is kept in the history.
 
+A supplier that already got the order is emailed that it was cancelled. \`supplierNotified\` is false for drafts, or if the email could not be queued.
+
 Requires \`purchaseOrders:update\`.
 `,
 	params: orderParams,
@@ -202,7 +204,7 @@ Requires \`purchaseOrders:update\`.
 			error: null,
 			message: "Purchase order cancelled successfully.",
 			code: "cancel_purchase_order_success",
-			data: detailSchema,
+			data: detailSchema.extend({ supplierNotified: z.boolean() }),
 		}).describe("Purchase order cancelled successfully."),
 		409: conflictError(
 			"purchase_order_invalid_transition",

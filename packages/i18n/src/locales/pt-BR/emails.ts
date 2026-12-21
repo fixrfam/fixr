@@ -74,6 +74,19 @@ export const emails: Translated<typeof source> = {
 		footer:
 			"Você recebeu este email porque a {{company}} te enviou um pedido de compra pelo Fixr.",
 	},
+	purchaseOrderCancelled: {
+		subject: "Pedido de compra #{{number}} da {{company}} cancelado",
+		preview: "A {{company}} cancelou o pedido #{{number}}.",
+		heading: "Um pedido de compra foi cancelado",
+		lead: "Olá, {{name}}. A {{company}} cancelou este pedido. Por favor, não envie as peças.",
+		numberLabel: "Pedido",
+		totalLabel: "Total",
+		note: "Se as peças já saíram, fale com a {{company}}.",
+		noteWithContact:
+			"Se as peças já saíram, fale com a {{company}} em {{contact}}.",
+		footer:
+			"Você recebeu este email porque a {{company}} cancelou um pedido de compra enviado a você pelo Fixr.",
+	},
 	verification: {
 		subject: "Confirme seu email no {{app}}",
 		preview: "Um clique e sua conta está pronta.",

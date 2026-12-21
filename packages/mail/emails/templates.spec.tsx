@@ -6,6 +6,7 @@ import { renderEmail as renderInvite } from "./invite";
 import { renderEmail as renderPasswordReset } from "./password-reset";
 import { renderEmail as renderPortalAccess } from "./portal-access";
 import { renderEmail as renderPurchaseOrder } from "./purchase-order";
+import { renderEmail as renderPurchaseOrderCancelled } from "./purchase-order-cancelled";
 import { renderEmail as renderVerification } from "./verification";
 
 const linkProps = {
@@ -156,6 +157,26 @@ const purchaseOrder = {
 	itemCount: 3,
 	total: "R$ 840,00",
 };
+
+describe("cancelled purchase order email", () => {
+	it.each([
+		"compras@central.dev",
+		null,
+	])("says how to reach the shop (%s)", async (companyContact) => {
+		const html = await renderPurchaseOrderCancelled({
+			supplierName: "Distribuidora X",
+			companyName: "Central",
+			number: "0012",
+			total: "R$ 840,00",
+			companyContact,
+		});
+
+		expect(html).toContain("0012");
+		expect(html).toContain("R$ 840,00");
+		expect(html.includes("compras@central.dev")).toBe(Boolean(companyContact));
+		expect(html).toContain("/emails/process/purchase-order-cancelled.png");
+	});
+});
 
 describe("purchase order email", () => {
 	it("renders the order summary and how to reach the shop", async () => {

@@ -20,6 +20,7 @@ import {
 } from "../../../core/lib/pagination";
 import { apiResponse, paginatedData } from "../../../core/lib/response";
 import { inTransaction } from "../../../core/lib/transaction";
+import { tryCatch } from "../../../core/lib/try-catch";
 import { fetchLogo } from "../../estimates/pdf/render";
 import { orderNumber } from "../pdf/purchase-order-document";
 import { purchaseOrderFileName, renderPurchaseOrderPdf } from "../pdf/render";
@@ -296,8 +297,13 @@ export class PurchaseOrdersService {
 		subdomain,
 		purchaseOrderId,
 		note,
+		locale,
 		response,
-	}: Caller & { purchaseOrderId: string; note?: string | null }) {
+	}: Caller & {
+		purchaseOrderId: string;
+		note?: string | null;
+		locale: Locale;
+	}) {
 		const companyId = PurchaseOrdersService.resolveCompanyId(
 			userJwt,
 			subdomain
@@ -307,7 +313,7 @@ export class PurchaseOrdersService {
 			companyId
 		);
 
-		await inTransaction(async (tx) => {
+		const previousStatus = await inTransaction(async (tx) => {
 			const order = await PurchaseOrdersRepository.lockOrder(
 				tx,
 				purchaseOrderId,
@@ -329,7 +335,17 @@ export class PurchaseOrdersService {
 				employeeId,
 				note: note || null,
 			});
+			return order.status;
 		});
+
+		const order = await PurchaseOrdersService.detail(
+			purchaseOrderId,
+			companyId
+		);
+		// A draft never reached the supplier, so there is nothing to take back.
+		const supplierNotified =
+			previousStatus !== "draft" &&
+			(await PurchaseOrdersService.emailCancellation(order, locale));
 
 		return response.status(200).send(
 			apiResponse({
@@ -337,9 +353,47 @@ export class PurchaseOrdersService {
 				error: null,
 				code: "cancel_purchase_order_success",
 				message: "Purchase order cancelled successfully.",
-				data: await PurchaseOrdersService.detail(purchaseOrderId, companyId),
+				data: { ...order, supplierNotified },
 			})
 		);
+	}
+
+	/**
+	 * Tell the supplier a sent order was cancelled. The cancellation is already
+	 * committed and can't be repeated, so a failure is reported, not thrown.
+	 */
+	private static async emailCancellation(
+		order: Awaited<ReturnType<typeof PurchaseOrdersService.detail>>,
+		locale: Locale
+	) {
+		const { error } = await tryCatch(
+			(async () => {
+				const parties = await PurchaseOrdersRepository.queryParties(order.id);
+				if (!parties) {
+					throw new AppError("PURCHASE_ORDER_NOT_FOUND");
+				}
+				const { company, supplier } = parties;
+				await queueEmail(createEmailQueue(redis), {
+					job: "sendPurchaseOrderCancelledEmail",
+					payload: {
+						// Where the order went, even if the supplier's email changed since.
+						to: order.sentTo ?? supplier.email,
+						appName: APP_NAME,
+						locale,
+						replyTo: company.email ?? undefined,
+						supplierName: supplier.name,
+						companyName: company.name,
+						companyContact: company.email ?? company.phone,
+						number: orderNumber(order.number),
+						total: createTranslator(locale).format.currency(order.total),
+					},
+				});
+			})()
+		);
+		if (error) {
+			console.error("Failed to queue the cancellation email", error);
+		}
+		return !error;
 	}
 
 	/** Render the PDF of an order of the company (also used by the email). */

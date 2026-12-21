@@ -21,6 +21,10 @@ import {
 	type EmailProps as PurchaseOrderEmailProps,
 	renderEmail as renderPurchaseOrderEmail,
 } from "../emails/purchase-order";
+import {
+	type EmailProps as PurchaseOrderCancelledEmailProps,
+	renderEmail as renderPurchaseOrderCancelledEmail,
+} from "../emails/purchase-order-cancelled";
 import { renderEmail as renderVerificationEmail } from "../emails/verification";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -209,6 +213,25 @@ export const sendPurchaseOrderEmail = async ({
 		attachments: [attachment],
 	});
 
+export const sendPurchaseOrderCancelledEmail = async ({
+	to,
+	appName,
+	locale = defaultLocale,
+	replyTo,
+	...props
+}: Omit<PurchaseOrderCancelledEmailProps, "locale"> &
+	EmailCommonProps & { replyTo?: string }) =>
+	sendEmail({
+		to,
+		appName,
+		replyTo,
+		subject: createTranslator(locale).t(
+			"emails.purchaseOrderCancelled.subject",
+			{ number: props.number, company: props.companyName }
+		),
+		html: await renderPurchaseOrderCancelledEmail({ ...props, locale }),
+	});
+
 export const sendPortalAccessEmail = async ({
 	to,
 	appName,
@@ -237,4 +260,5 @@ export const emails = {
 	sendEstimateEmail,
 	sendPortalAccessEmail,
 	sendPurchaseOrderEmail,
+	sendPurchaseOrderCancelledEmail,
 };

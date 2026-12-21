@@ -440,6 +440,39 @@ const scenes: Record<string, () => Svg> = {
 		return s;
 	},
 
+	/** The order was with the supplier, it is cancelled, nothing is shipped. */
+	"purchase-order-cancelled": () => {
+		let s = steps(COL, 48, c.red);
+		// 1. The order the supplier got.
+		s += card(COL[0]! - 90, 92, 180, 150);
+		s += text(COL[0]! - 68, 114, 80, c.textStrong);
+		for (let i = 0; i < 3; i++) {
+			s += text(COL[0]! - 68, 142 + i * 22, [90, 74, 100][i]!);
+			s += text(COL[0]! + 40, 142 + i * 22, 28, c.textStrong);
+		}
+		s += envelope(COL[0]! - 76, 224, 152, 104);
+		// 2. The shop cancels it.
+		s += card(COL[1]! - 100, 118, 200, 170);
+		s += text(COL[1]! - 78, 140, 110, c.textStrong);
+		s += text(COL[1]! - 78, 162, 150);
+		s += text(COL[1]! - 78, 178, 120);
+		s += button(COL[1]! - 78, 220, 128, 38, true, c.red);
+		s += pointer(COL[1]! + 36, 236);
+		// 3. The box stays where it is.
+		const bx = COL[2]! - 80;
+		s += card(bx, 160, 160, 130, 10);
+		s += r(bx + 62, 160, 36, 46, c.text, 4);
+		s += r(bx + 20, 244, 70, 8, c.textStrong, 4);
+		s += r(bx + 20, 262, 44, 8, c.text, 4);
+		s += circle(bx + 160, 160, 24, c.red);
+		s += path(
+			`M${bx + 152},152 L${bx + 168},168 M${bx + 168},152 L${bx + 152},168`,
+			"#ffffff",
+			4
+		);
+		return s;
+	},
+
 	/** The email arrives, the click confirms it, the account is ready. */
 	verification: () => {
 		let s = steps(COL);

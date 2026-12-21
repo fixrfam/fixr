@@ -253,7 +253,51 @@ describe("cancel", () => {
 			...caller().base,
 			purchaseOrderId: orderId,
 			note: "wrong",
+			locale: "en",
 		});
+
+	it.each([
+		"sent",
+		"confirmed",
+	])("tells the supplier when a %s order is cancelled", async (status) => {
+		repo.lockOrder.mockResolvedValue({ status });
+		storedOrder();
+		repo.queryParties.mockResolvedValue({
+			company: { name: "Shop", email: "shop@fixr.dev", phone: null },
+			supplier: { name: "Supplier", email: "x@x.dev" },
+		});
+
+		await cancel();
+
+		expect(mail.queueEmail).toHaveBeenCalledWith(
+			"QUEUE",
+			expect.objectContaining({
+				job: "sendPurchaseOrderCancelledEmail",
+				payload: expect.objectContaining({ replyTo: "shop@fixr.dev" }),
+			})
+		);
+	});
+
+	it("sends nothing when a draft is cancelled", async () => {
+		repo.lockOrder.mockResolvedValue({ status: "draft" });
+		storedOrder();
+
+		await cancel();
+
+		expect(mail.queueEmail).not.toHaveBeenCalled();
+	});
+
+	it("keeps the cancellation when the email can't be queued", async () => {
+		repo.lockOrder.mockResolvedValue({ status: "sent" });
+		storedOrder();
+		repo.queryParties.mockResolvedValue(null);
+		const log = vi.spyOn(console, "error").mockReturnValue();
+
+		await expect(cancel()).resolves.not.toThrow();
+
+		expect(log).toHaveBeenCalled();
+		log.mockRestore();
+	});
 
 	it("records who cancelled and why", async () => {
 		repo.queryEmployeeId.mockResolvedValue("EMP");

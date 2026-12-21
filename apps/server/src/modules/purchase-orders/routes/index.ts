@@ -118,6 +118,7 @@ export function purchaseOrdersRoutes(fastify: FastifyTypedInstance) {
 				...caller(request),
 				purchaseOrderId: orderId(request),
 				note: cancelPurchaseOrderSchema.parse(request.body ?? {}).note,
+				locale: requestLocale(request),
 				response,
 			});
 		})
