@@ -13,6 +13,7 @@ const { repo, pagination, mail } = vi.hoisted(() => ({
 		queryParties: vi.fn(),
 		querySupplierOfCompany: vi.fn(),
 		queryPartsOfCompany: vi.fn(),
+		queryOrdersAwaitingParts: vi.fn(),
 		queryEmployeeId: vi.fn(),
 		insertOrder: vi.fn(),
 		lockOrder: vi.fn(),
@@ -134,6 +135,22 @@ describe("list and get", () => {
 		await expect(
 			PurchaseOrdersService.list({ ...caller().base, page: 9 })
 		).rejects.toMatchObject({ code: "page_out_of_bounds" });
+	});
+
+	it("groups the open orders under each part asked for", async () => {
+		repo.queryOrdersAwaitingParts.mockResolvedValue([
+			{ partId: "P1", id: "A", number: 2, status: "draft" },
+		]);
+		const { reply, base } = caller();
+
+		await PurchaseOrdersService.listOpen({ ...base, partIds: ["P1", "P2"] });
+
+		expect(reply.state.body).toMatchObject({
+			data: [
+				{ partId: "P1", orders: [{ id: "A", number: 2 }] },
+				{ partId: "P2", orders: [] },
+			],
+		});
 	});
 
 	it("totals the lines in whole cents", async () => {

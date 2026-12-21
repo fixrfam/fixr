@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { describe, expect, it } from "vitest";
 import {
 	createPurchaseOrderSchema,
+	getOpenPurchaseOrdersQuerySchema,
 	patchPurchaseOrderSchema,
 	receivePurchaseOrderSchema,
 } from "./purchase-orders";
@@ -73,5 +74,16 @@ describe("receivePurchaseOrderSchema", () => {
 		["a line with nothing", [{ ...line, quantity: 0 }]],
 	])("refuses %s", (_case, items) => {
 		expect(receivePurchaseOrderSchema.safeParse({ items }).success).toBe(false);
+	});
+});
+
+describe("getOpenPurchaseOrdersQuerySchema", () => {
+	it("splits the comma separated part ids, refusing none", () => {
+		expect(
+			getOpenPurchaseOrdersQuerySchema.parse({ partIds: "abc,def" }).partIds
+		).toEqual(["abc", "def"]);
+		expect(
+			getOpenPurchaseOrdersQuerySchema.safeParse({ partIds: "" }).success
+		).toBe(false);
 	});
 });

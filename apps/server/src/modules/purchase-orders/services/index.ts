@@ -32,7 +32,7 @@ import {
 	purchaseOrdersListJoins,
 	purchaseOrdersListSelect,
 } from "../repositories";
-import { canTransition } from "./status";
+import { canTransition, OPEN_STATUSES } from "./status";
 
 type UserJwt = z.infer<typeof jwtPayload>;
 type ItemRequest = z.infer<typeof createPurchaseOrderSchema>["items"][number];
@@ -152,6 +152,40 @@ export class PurchaseOrdersService {
 				code: "list_purchase_orders_success",
 				message: "Purchase orders retrieved successfully.",
 				data: paginatedData({ records, pagination }),
+			})
+		);
+	}
+
+	/** For each of the parts, the orders that will still bring some of it. */
+	static async listOpen({
+		userJwt,
+		subdomain,
+		partIds,
+		response,
+	}: Caller & { partIds: string[] }) {
+		const companyId = PurchaseOrdersService.resolveCompanyId(
+			userJwt,
+			subdomain
+		);
+		const rows = await PurchaseOrdersRepository.queryOrdersAwaitingParts(
+			companyId,
+			partIds,
+			OPEN_STATUSES
+		);
+		const data = partIds.map((partId) => ({
+			partId,
+			orders: rows
+				.filter((row) => row.partId === partId)
+				.map(({ id, number, status }) => ({ id, number, status })),
+		}));
+
+		return response.status(200).send(
+			apiResponse({
+				status: 200,
+				error: null,
+				code: "list_open_purchase_orders_success",
+				message: "Open purchase orders retrieved successfully.",
+				data,
 			})
 		);
 	}

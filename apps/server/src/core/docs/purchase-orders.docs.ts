@@ -2,6 +2,7 @@ import { getCompanyNestedDataSchema } from "@fixr/schemas/companies";
 import {
 	cancelPurchaseOrderSchema,
 	createPurchaseOrderSchema,
+	getOpenPurchaseOrdersQuerySchema,
 	getPurchaseOrdersQuerySchema,
 	patchPurchaseOrderSchema,
 	purchaseOrderActorTypes,
@@ -75,6 +76,42 @@ const detailSchema = z.object({
 const orderParams = getCompanyNestedDataSchema.extend(
 	purchaseOrderIdParamsSchema.shape
 );
+
+const listOpenPurchaseOrdersSchema: FastifySchema = {
+	tags: ["Purchase orders"],
+	summary: "List open purchase orders by part",
+	description: `
+**For each part, the orders still waiting to bring some of it, newest first.**
+
+Send up to 100 ids in \`partIds\`, separated by commas. Drafts count; a line that
+arrived in full or was marked unavailable does not.
+
+Requires \`purchaseOrders:read\`.
+`,
+	params: getCompanyNestedDataSchema,
+	querystring: getOpenPurchaseOrdersQuerySchema,
+	response: {
+		200: zodResponseSchema({
+			status: 200,
+			error: null,
+			message: "Open purchase orders retrieved successfully.",
+			code: "list_open_purchase_orders_success",
+			data: z.array(
+				z.object({
+					partId: z.string(),
+					orders: z.array(
+						z.object({
+							id: z.string(),
+							number: z.number().int(),
+							status: purchaseOrderStatuses,
+						})
+					),
+				})
+			),
+		}),
+		...companyScopedErrors,
+	},
+};
 
 const listPurchaseOrdersSchema: FastifySchema = {
 	tags: ["Purchase orders"],
@@ -316,6 +353,7 @@ Requires \`purchaseOrders:send\`.
 export const purchaseOrdersDocs = {
 	getPurchaseOrderPdfSchema,
 	sendPurchaseOrderSchema: sendPurchaseOrderDocs,
+	listOpenPurchaseOrdersSchema,
 	listPurchaseOrdersSchema,
 	getPurchaseOrderSchema,
 	createPurchaseOrderSchema: createPurchaseOrderDocs,

@@ -101,6 +101,17 @@ export const getPurchaseOrdersQuerySchema = getPaginatedDataSchema
 		supplierId: z.string().cuid2().optional(),
 	});
 
+/** @description Query schema for the open orders of a set of parts */
+export const getOpenPurchaseOrdersQuerySchema = z.object({
+	/** Comma separated part ids, one page of parts at most. */
+	// Runs twice (route validation, then the handler), so it accepts its own output.
+	partIds: z.preprocess(
+		(value) =>
+			typeof value === "string" ? value.split(",").filter(Boolean) : value,
+		z.array(z.string().cuid2()).min(1).max(100)
+	),
+});
+
 export const purchaseOrderIdParamsSchema = z.object({
 	purchaseOrderId: z.string().cuid2(),
 });

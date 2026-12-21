@@ -96,6 +96,46 @@ export class PurchaseOrdersRepository {
 		);
 	}
 
+	/**
+	 * The orders of these statuses still waiting for units of each part, newest
+	 * first. A line that arrived in full or was marked unavailable waits for none.
+	 */
+	static async queryOrdersAwaitingParts(
+		companyId: string,
+		partIds: string[],
+		statuses: (typeof purchaseOrders.$inferSelect)["status"][]
+	) {
+		return await db
+			.select({
+				partId: purchaseOrderItems.partId,
+				id: purchaseOrders.id,
+				number: purchaseOrders.number,
+				status: purchaseOrders.status,
+			})
+			.from(purchaseOrderItems)
+			.innerJoin(
+				purchaseOrders,
+				eq(purchaseOrders.id, purchaseOrderItems.purchaseOrderId)
+			)
+			.leftJoin(
+				stockMovements,
+				eq(stockMovements.purchaseOrderItemId, purchaseOrderItems.id)
+			)
+			.where(
+				and(
+					eq(purchaseOrders.companyId, companyId),
+					inArray(purchaseOrders.status, statuses),
+					inArray(purchaseOrderItems.partId, partIds),
+					eq(purchaseOrderItems.unavailable, false)
+				)
+			)
+			.groupBy(purchaseOrderItems.id, purchaseOrders.id)
+			.having(
+				sql`COALESCE(SUM(${stockMovements.quantity}), 0) < ${purchaseOrderItems.quantity}`
+			)
+			.orderBy(desc(purchaseOrders.number));
+	}
+
 	static async queryOrder(purchaseOrderId: string, companyId: string) {
 		const [order] = await db
 			.select({

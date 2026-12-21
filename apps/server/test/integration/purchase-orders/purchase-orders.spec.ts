@@ -137,6 +137,34 @@ describe("listing purchase orders", () => {
 		expect(response.json().code).toBe("purchase_order_part_other_supplier");
 	});
 
+	it("lists, per part, the orders still waiting for it", async () => {
+		const { create, call, orders, screen, battery } = await setup();
+		const first = await create();
+		const cancelled = await create();
+		await call("POST", `${orders}/${cancelled.id}/cancel`);
+
+		const open = async () =>
+			(await call("GET", `${orders}/open?partIds=${screen.id},${battery.id}`))
+				.json()
+				.data.map((part: { orders: { id: string }[] }) =>
+					part.orders.map((order) => order.id)
+				);
+
+		expect(await open()).toEqual([[first.id], [first.id]]);
+
+		// Once every screen arrived, only the batteries are still waited for.
+		await call("POST", `${orders}/${first.id}/send`);
+		const detail = await call("GET", `${orders}/${first.id}`);
+		const line = detail
+			.json()
+			.data.items.find((item: { partId: string }) => item.partId === screen.id);
+		await call("POST", `${orders}/${first.id}/receipts`, {
+			items: [{ itemId: line.id, quantity: 2 }],
+		});
+
+		expect(await open()).toEqual([[], [first.id]]);
+	});
+
 	it("lists the company's orders, newest first, filtered by status", async () => {
 		const { create, call, orders, supplier } = await setup();
 		const first = await create();

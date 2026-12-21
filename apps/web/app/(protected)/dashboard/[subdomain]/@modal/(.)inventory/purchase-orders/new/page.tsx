@@ -3,7 +3,7 @@
 import { useTranslation } from "@fixr/i18n/react";
 import { ShoppingCart } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
-import { PurchaseOrderForm } from "@/components/dashboard/purchase-orders/purchase-order-form";
+import { NewPurchaseOrder } from "@/components/dashboard/purchase-orders/new-purchase-order";
 import { ResponsiveDialogDrawer } from "@/components/ui/responsive-dialog-drawer";
 
 export default function NewPurchaseOrderModal() {
@@ -17,7 +17,7 @@ export default function NewPurchaseOrderModal() {
 			icon={<ShoppingCart />}
 			title={t("purchaseOrders.form.newTitle")}
 		>
-			<PurchaseOrderForm
+			<NewPurchaseOrder
 				onSuccess={(id) =>
 					router.replace(
 						`/dashboard/${subdomain}/inventory/purchase-orders/${id}`

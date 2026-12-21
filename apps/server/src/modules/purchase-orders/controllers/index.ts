@@ -3,6 +3,7 @@ import { PurchaseOrdersService } from "../services";
 type Params<
 	K extends
 		| "list"
+		| "listOpen"
 		| "get"
 		| "create"
 		| "patch"
@@ -16,6 +17,10 @@ type Params<
 export class PurchaseOrdersController {
 	static list(params: Params<"list">) {
 		return PurchaseOrdersService.list(params);
+	}
+
+	static listOpen(params: Params<"listOpen">) {
+		return PurchaseOrdersService.listOpen(params);
 	}
 
 	static get(params: Params<"get">) {

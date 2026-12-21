@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
+import type { PartRow } from "@/lib/services/inventory";
 import {
 	type PurchaseOrderDetail,
 	purchaseOrdersApi,
@@ -133,9 +134,12 @@ function Picker({
 /** Creates a draft, or edits the lines and notes of one. */
 export function PurchaseOrderForm({
 	order,
+	initialPart,
 	onSuccess,
 	className,
 }: {
+	/** Starts a new order with this part already on it. */
+	initialPart?: PartRow;
 	/** The draft being edited. Its supplier can't change. */
 	order?: PurchaseOrderDetail;
 	onSuccess: (id: string) => void;
@@ -147,19 +151,26 @@ export function PurchaseOrderForm({
 	// Lines of deleted parts can't be saved again, so they are left out.
 	const editable = order?.items.filter((item) => item.partId !== null) ?? [];
 	const [names, setNames] = useState<Record<string, string>>(() =>
-		Object.fromEntries(editable.map((item) => [item.partId, item.name]))
+		Object.fromEntries([
+			...editable.map((item) => [item.partId, item.name]),
+			...(initialPart ? [[initialPart.id, initialPart.name]] : []),
+		])
 	);
-	const [supplier, setSupplier] = useState(order?.supplier.name);
+	const [supplier, setSupplier] = useState(
+		order?.supplier.name ?? initialPart?.supplier?.name
+	);
 
 	const form = useForm<Values>({
 		resolver: zodResolver(formSchema),
 		defaultValues: {
-			supplierId: order?.supplier.id ?? "",
+			supplierId: order?.supplier.id ?? initialPart?.supplierId ?? "",
 			notes: order?.notes ?? "",
-			items: editable.map((item) => ({
-				partId: item.partId as string,
-				quantity: item.quantity,
-			})),
+			items: initialPart
+				? [{ partId: initialPart.id, quantity: 1 }]
+				: editable.map((item) => ({
+						partId: item.partId as string,
+						quantity: item.quantity,
+					})),
 		},
 	});
 	const lines = useFieldArray({ control: form.control, name: "items" });

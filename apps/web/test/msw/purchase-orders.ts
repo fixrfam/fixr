@@ -82,6 +82,19 @@ export function servePurchaseOrders(
 				})
 			);
 		}),
+		http.get(`${base}/open`, ({ request }) => {
+			const ids = new URL(request.url).searchParams.get("partIds")?.split(",");
+			return HttpResponse.json(
+				envelope(
+					(ids ?? []).map((partId) => ({
+						partId,
+						orders: orders.filter((order) =>
+							order.items.some((item) => item.partId === partId)
+						),
+					}))
+				)
+			);
+		}),
 		http.get(`${base}/:id`, ({ params }) => {
 			const order = orders.find((one) => one.id === params.id);
 			return order

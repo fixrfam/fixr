@@ -5,7 +5,7 @@ import { ShoppingCart } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { BackButton } from "@/components/dashboard/back-button";
 import { Heading } from "@/components/dashboard/heading";
-import { PurchaseOrderForm } from "@/components/dashboard/purchase-orders/purchase-order-form";
+import { NewPurchaseOrder } from "@/components/dashboard/purchase-orders/new-purchase-order";
 
 export default function NewPurchaseOrderPage() {
 	const router = useRouter();
@@ -20,7 +20,7 @@ export default function NewPurchaseOrderPage() {
 				Icon={ShoppingCart}
 				title={t("purchaseOrders.form.newTitle")}
 			/>
-			<PurchaseOrderForm
+			<NewPurchaseOrder
 				className="max-w-2xl"
 				onSuccess={(id) =>
 					router.replace(

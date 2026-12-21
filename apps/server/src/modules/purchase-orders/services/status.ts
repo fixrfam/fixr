@@ -14,6 +14,15 @@ const TRANSITIONS: Record<PurchaseOrderStatus, PurchaseOrderStatus[]> = {
 	cancelled: [],
 };
 
+/** Statuses in which an order may still bring parts in. */
+export const OPEN_STATUSES: PurchaseOrderStatus[] = [
+	"draft",
+	"sent",
+	"confirmed",
+	"shipped",
+	"partially_received",
+];
+
 export function canTransition(
 	from: PurchaseOrderStatus,
 	to: PurchaseOrderStatus

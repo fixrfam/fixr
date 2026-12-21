@@ -4,6 +4,7 @@ import type {
 	ServiceRow,
 	SupplierRow,
 } from "@/lib/services/inventory";
+import type { OpenPurchaseOrder } from "@/lib/services/purchase-orders";
 
 export type StockStatusId = "in_stock" | "low_stock" | "out_of_stock";
 
@@ -14,6 +15,8 @@ export const STOCK_STATUS_KEYS: Record<StockStatusId, StaticTranslationKey> = {
 };
 
 export interface PartTableRow extends PartRow {
+	/** Loaded after the page, and only on the inventory page. */
+	openOrders?: OpenPurchaseOrder[];
 	stockStatus: StockStatusId;
 }
 

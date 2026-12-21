@@ -65,6 +65,13 @@ export interface PurchaseOrderListParams {
 	status?: PurchaseOrderStatus;
 }
 
+/** An order that will still bring some of a part. */
+export interface OpenPurchaseOrder {
+	id: string;
+	number: number;
+	status: PurchaseOrderStatus;
+}
+
 const base = (subdomain: string) => `/companies/${subdomain}/purchase-orders`;
 
 async function data<T>(request: Promise<{ data: ApiResponse<T> }>) {
@@ -76,6 +83,13 @@ export const purchaseOrdersApi = {
 	list: (subdomain: string, params: PurchaseOrderListParams) =>
 		data<PaginatedData<PurchaseOrderRow>>(
 			axios.get(base(subdomain), { params })
+		),
+	/** For up to 100 parts, the orders still waiting to bring each. */
+	openByPart: (subdomain: string, partIds: string[]) =>
+		data<{ partId: string; orders: OpenPurchaseOrder[] }[]>(
+			axios.get(`${base(subdomain)}/open`, {
+				params: { partIds: partIds.join(",") },
+			})
 		),
 	get: (subdomain: string, id: string) =>
 		data<PurchaseOrderDetail>(axios.get(`${base(subdomain)}/${id}`)),

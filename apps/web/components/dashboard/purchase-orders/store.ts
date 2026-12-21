@@ -37,6 +37,18 @@ export function usePurchaseOrdersPage(params: PurchaseOrderListParams) {
 	});
 }
 
+/** The open orders of the parts on screen, by part id. */
+export function useOpenPurchaseOrders(partIds: string[], enabled: boolean) {
+	const { subdomain } = useParams<{ subdomain: string }>();
+	return useQuery({
+		queryKey: [...purchaseOrderKeys.all(subdomain), "open", partIds],
+		queryFn: () => purchaseOrdersApi.openByPart(subdomain, partIds),
+		enabled: enabled && partIds.length > 0,
+		select: (data) =>
+			new Map(data.map((part) => [part.partId, part.orders] as const)),
+	});
+}
+
 export function usePurchaseOrder(id: string) {
 	const { subdomain } = useParams<{ subdomain: string }>();
 	return useQuery({

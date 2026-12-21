@@ -4,6 +4,7 @@ import { getCompanyNestedDataSchema } from "@fixr/schemas/companies";
 import {
 	cancelPurchaseOrderSchema,
 	createPurchaseOrderSchema,
+	getOpenPurchaseOrdersQuerySchema,
 	getPurchaseOrdersQuerySchema,
 	patchPurchaseOrderSchema,
 	purchaseOrderIdParamsSchema,
@@ -45,6 +46,24 @@ export function purchaseOrdersRoutes(fastify: FastifyTypedInstance) {
 			await PurchaseOrdersController.list({
 				...caller(request),
 				...getPurchaseOrdersQuerySchema.parse(request.query),
+				response,
+			});
+		})
+	);
+
+	fastify.get(
+		"/open",
+		{
+			preHandler: [
+				authenticateEmployeeOrApiKey,
+				requirePermission(permissions.purchaseOrders.read),
+			],
+			schema: purchaseOrdersDocs.listOpenPurchaseOrdersSchema,
+		},
+		withErrorHandler(async (request, response) => {
+			await PurchaseOrdersController.listOpen({
+				...caller(request),
+				...getOpenPurchaseOrdersQuerySchema.parse(request.query),
 				response,
 			});
 		})
