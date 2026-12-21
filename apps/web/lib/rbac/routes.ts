@@ -112,6 +112,18 @@ export const routeRules: RouteRule[] = [
 		permission: permissions.inventory.read,
 	},
 	{
+		path: "/dashboard/:subdomain/inventory/purchase-orders/new",
+		permission: permissions.purchaseOrders.create,
+	},
+	{
+		path: "/dashboard/:subdomain/inventory/purchase-orders/:id/edit",
+		permission: permissions.purchaseOrders.update,
+	},
+	{
+		path: "/dashboard/:subdomain/inventory/purchase-orders",
+		permission: permissions.purchaseOrders.read,
+	},
+	{
 		path: "/dashboard/:subdomain/inventory/new",
 		permission: permissions.inventory.adjust,
 	},

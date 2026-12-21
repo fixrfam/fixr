@@ -14,12 +14,15 @@ export const parts = {
 		out_of_stock: "Out of stock",
 	},
 	table: {
+		order: "Order",
+		orderLabel: "Order {{name}} from the supplier",
 		search: "Search by name or SKU...",
 		lowStockFilter: "Low stock",
 		create: "New part",
 		noSupplier: "No supplier",
 		editLabel: "Edit {{name}}",
 		headers: {
+			openOrders: "Open orders",
 			sku: "SKU",
 			name: "Name",
 			category: "Category",

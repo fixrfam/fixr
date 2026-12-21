@@ -184,7 +184,7 @@ export function useServiceRow(id: string) {
  * Parts matching a picker's search, plus `remember` to keep a picked part in
  * the cache, so `usePartsByIds` has it without asking the API again.
  */
-export function usePartSearch(search: string) {
+export function usePartSearch(search: string, supplierId?: string) {
 	const subdomain = useSubdomain();
 	const queryClient = useQueryClient();
 	const query = usePartsPage({
@@ -192,6 +192,7 @@ export function usePartSearch(search: string) {
 		perPage: PICKER_PAGE_SIZE,
 		query: search,
 		sort: "name",
+		supplierId,
 	});
 
 	return {

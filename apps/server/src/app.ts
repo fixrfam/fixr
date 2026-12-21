@@ -53,6 +53,7 @@ import {
 	customerPortalAccessRoutes,
 	portalRoutes,
 } from "./modules/portal/routes";
+import { purchaseOrdersRoutes } from "./modules/purchase-orders/routes";
 import { serviceOrdersRoutes } from "./modules/service-orders/routes";
 import { servicesRoutes } from "./modules/services/routes";
 import { suppliersRoutes } from "./modules/suppliers/routes";
@@ -143,6 +144,10 @@ const OPENAPI_TAGS = [
 		name: "Departments",
 		description:
 			"Teams of the shop, their employees and who owns each stage of a service order by default.",
+	},
+	{
+		name: "Purchase orders",
+		description: "Orders of parts sent to suppliers.",
 	},
 	{
 		name: "Suppliers",
@@ -340,6 +345,9 @@ export async function buildApp(
 		prefix: "/companies/:subdomain/parts",
 	});
 	await app.register(inventoryRoutes, { prefix: "/companies/:subdomain" });
+	await app.register(purchaseOrdersRoutes, {
+		prefix: "/companies/:subdomain/purchase-orders",
+	});
 	await app.register(servicesRoutes, {
 		prefix: "/companies/:subdomain/services",
 	});

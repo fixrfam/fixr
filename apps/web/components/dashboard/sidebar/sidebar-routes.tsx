@@ -149,10 +149,26 @@ export const sidebarSections: readonly SidebarSection[] = [
 			{
 				id: "inventory",
 				labelKey: "dashboard.nav.inventory",
-				href: "/inventory",
-				type: "route",
+				type: "menu",
 				icon: "Warehouse",
-				permission: permissions.inventory.read,
+				items: [
+					{
+						id: "inventory-stock",
+						labelKey: "dashboard.nav.stock",
+						href: "/inventory",
+						type: "route",
+						icon: "Boxes",
+						permission: permissions.inventory.read,
+					},
+					{
+						id: "purchase-orders",
+						labelKey: "dashboard.nav.purchaseOrders",
+						href: "/inventory/purchase-orders",
+						type: "route",
+						icon: "ShoppingCart",
+						permission: permissions.purchaseOrders.read,
+					},
+				],
 			},
 			{
 				id: "support",

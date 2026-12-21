@@ -1,9 +1,13 @@
 import { useTranslation } from "@fixr/i18n/react";
 import { permissions } from "@fixr/permissions";
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
+import { ShoppingCart } from "lucide-react";
+import Link from "next/link";
 import { useMemo } from "react";
+import { Button } from "@/components/ui/button";
 import { DataTableColumnHeader } from "@/components/ui/data-table-column-header";
 import { StockHistoryDialog } from "../../inventory/stock-history-dialog";
+import { formatPurchaseOrderNumber } from "../../purchase-orders/store";
 import { AdjustStockDialog } from "../forms/adjust-stock-dialog";
 import { useCatalogAbility } from "../store";
 import {
@@ -39,6 +43,10 @@ export function usePartColumns(
 	const canEdit = !stockView && ability.can(permissions.parts.update);
 	const canAdjust = ability.can(permissions.inventory.adjust);
 	const canReadHistory = stockView && ability.can(permissions.inventory.read);
+
+	const canReadOrders =
+		stockView && ability.can(permissions.purchaseOrders.read);
+	const canOrder = stockView && ability.can(permissions.purchaseOrders.create);
 
 	return useMemo(() => {
 		const columns = [
@@ -129,8 +137,37 @@ export function usePartColumns(
 				cell: ({ row }) => <SupplierCell name={row.original.supplier?.name} />,
 				meta: { label: t("parts.table.headers.supplier") },
 			}),
+			...(canReadOrders
+				? [
+						partColumnHelper.display({
+							id: "openOrders",
+							header: t("parts.table.headers.openOrders"),
+							cell: ({ row }) => {
+								const orders = row.original.openOrders ?? [];
+								if (orders.length === 0) {
+									return <span className="text-muted-foreground">—</span>;
+								}
+								return (
+									<div className="flex flex-wrap gap-x-2">
+										{orders.map((order) => (
+											<Link
+												className="tabular-nums underline underline-offset-2"
+												href={`/dashboard/${subdomain}/inventory/purchase-orders/${order.id}`}
+												key={order.id}
+												title={t(`purchaseOrders.status.${order.status}`)}
+											>
+												{formatPurchaseOrderNumber(order.number)}
+											</Link>
+										))}
+									</div>
+								);
+							},
+							meta: { label: t("parts.table.headers.openOrders") },
+						}),
+					]
+				: []),
 			// Shown only to roles with at least one of the row actions.
-			...(canEdit || canAdjust || canReadHistory
+			...(canEdit || canAdjust || canReadHistory || canOrder
 				? [
 						partColumnHelper.display({
 							id: "actions",
@@ -143,6 +180,19 @@ export function usePartColumns(
 							),
 							cell: ({ row }) => (
 								<div className="flex items-center gap-2">
+									{canOrder && (
+										<Button asChild size="sm" variant="outline">
+											<Link
+												aria-label={t("parts.table.orderLabel", {
+													name: row.original.name,
+												})}
+												href={`/dashboard/${subdomain}/inventory/purchase-orders/new?partId=${row.original.id}`}
+											>
+												<ShoppingCart className="size-3.5" />
+												{t("parts.table.order")}
+											</Link>
+										</Button>
+									)}
 									{canAdjust && <AdjustStockDialog part={row.original} />}
 									{canReadHistory && <StockHistoryDialog part={row.original} />}
 									{canEdit && (
@@ -171,5 +221,14 @@ export function usePartColumns(
 						)
 				)
 			: columns;
-	}, [subdomain, t, canEdit, canAdjust, canReadHistory, stockView]);
+	}, [
+		subdomain,
+		t,
+		canEdit,
+		canAdjust,
+		canReadHistory,
+		canReadOrders,
+		canOrder,
+		stockView,
+	]);
 }

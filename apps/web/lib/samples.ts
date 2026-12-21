@@ -15,6 +15,7 @@ import type {
 	PortalEstimateSummary,
 	PortalServiceOrderSummary,
 } from "@/lib/services/portal";
+import type { PurchaseOrderRow } from "@/lib/services/purchase-orders";
 import type {
 	ServiceOrderItems,
 	ServiceOrderRow,
@@ -323,4 +324,19 @@ export const SAMPLE_PORTAL_ESTIMATES = sampleRows<PortalEstimateSummary>(
 		},
 	},
 	3
+);
+
+export const SAMPLE_PURCHASE_ORDERS = sampleRows<PurchaseOrderRow>(
+	{
+		id: "sample",
+		number: 1000,
+		status: "sent",
+		origin: "manual",
+		expectedAt: null,
+		createdAt: DATE,
+		supplier: { id: "sample", name: "Sample supplier" },
+		itemCount: 3,
+		total: 45_000,
+	},
+	5
 );

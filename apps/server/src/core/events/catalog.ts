@@ -54,6 +54,19 @@ export interface DomainEvents {
 		/** Who did it; null for an integration key without an employee. */
 		employeeId: string | null;
 	};
+	/** Parts of a purchase order arrived at the shop. */
+	"purchaseOrder.received": {
+		purchaseOrderId: string;
+		companyId: string;
+		/** Who received them; null for an integration key without an employee. */
+		employeeId: string | null;
+		/** What arrived now, not what arrived so far. */
+		lines: {
+			purchaseOrderItemId: string;
+			partId: string;
+			quantity: number;
+		}[];
+	};
 	/** A service order moved from one status to another. */
 	"serviceOrder.statusChanged": {
 		serviceOrderId: string;

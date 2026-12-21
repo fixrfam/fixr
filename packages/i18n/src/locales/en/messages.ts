@@ -15,6 +15,55 @@ export const messages = {
 		},
 	},
 	codes: {
+		send_purchase_order_success: {
+			title: "Purchase order sent",
+			description: "The supplier was emailed.",
+		},
+		create_purchase_order_success: {
+			title: "Purchase order created",
+			description: "It was saved as a draft.",
+		},
+		patch_purchase_order_success: {
+			title: "Purchase order updated",
+			description: "The draft was saved.",
+		},
+		cancel_purchase_order_success: {
+			title: "Purchase order cancelled",
+			description: "It will not be received.",
+		},
+		receive_purchase_order_success: {
+			title: "Parts received",
+			description: "The stock was updated.",
+		},
+		purchase_order_item_not_found: {
+			title: "Line not found",
+			description: "This line isn't part of the order.",
+		},
+		purchase_order_receipt_exceeds_ordered: {
+			title: "Too many units",
+			description: "That is more than is still to arrive.",
+		},
+		purchase_order_item_part_deleted: {
+			title: "Part deleted",
+			description:
+				"The part of this line was deleted, so it can't enter the stock.",
+		},
+		purchase_order_not_found: {
+			title: "Purchase order not found",
+			description: "This order does not exist or was removed.",
+		},
+		purchase_order_part_other_supplier: {
+			title: "Another supplier's part",
+			description: "An order can only have parts from its own supplier.",
+		},
+		purchase_order_not_draft: {
+			title: "Order can't be edited",
+			description: "Only a draft can be changed.",
+		},
+		purchase_order_invalid_transition: {
+			title: "Not possible now",
+			description: "The order's current status doesn't allow this.",
+		},
 		create_estimate_success: {
 			title: "Estimate created",
 			description: "It was saved as a draft. Open the PDF to review it.",
@@ -185,7 +234,7 @@ export const messages = {
 		},
 		supplier_in_use: {
 			title: "Supplier in use",
-			description: "Move or remove its parts before deleting the supplier.",
+			description: "It still has parts or purchase orders linked to it.",
 		},
 		service_order_department_not_found: {
 			title: "Department not found",

@@ -9,7 +9,7 @@ import {
 	or,
 	type SQL,
 } from "@fixr/db/connection";
-import { parts, suppliers } from "@fixr/db/schema";
+import { parts, purchaseOrders, suppliers } from "@fixr/db/schema";
 import { Cached, InvalidateCache } from "../../../shared/infra/cache";
 
 export type SupplierInsert = typeof suppliers.$inferInsert;
@@ -71,6 +71,14 @@ export class SuppliersRepository {
 			.select({ count: count() })
 			.from(parts)
 			.where(eq(parts.supplierId, supplierId));
+		return result?.count ?? 0;
+	}
+
+	static async countPurchaseOrdersBySupplier(supplierId: string) {
+		const [result] = await db
+			.select({ count: count() })
+			.from(purchaseOrders)
+			.where(eq(purchaseOrders.supplierId, supplierId));
 		return result?.count ?? 0;
 	}
 

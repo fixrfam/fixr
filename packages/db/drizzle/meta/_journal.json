@@ -239,6 +239,13 @@
       "when": 1797302317215,
       "tag": "0033_stock_movements",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "5",
+      "when": 1797867188579,
+      "tag": "0034_odd_vertigo",
+      "breakpoints": true
     }
   ]
 }

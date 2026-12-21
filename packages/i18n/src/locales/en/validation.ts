@@ -150,6 +150,15 @@ export const validation = {
 		notesMax: "The notes exceed {{count}} characters.",
 		reasonMax: "The reason exceeds {{count}} characters.",
 	},
+	purchaseOrder: {
+		quantityMax: "Order at most {{count}} units.",
+		unitCostMin: "The cost can't be negative.",
+		unitCostMax: "The cost is too high.",
+		itemsRequired: "Add at least one part.",
+		itemsMax: "Add at most {{count}} parts.",
+		duplicatePart: "Each part can appear only once.",
+		notesMax: "Use at most {{count}} characters.",
+	},
 	supplier: {
 		cnpjRequired: "The CNPJ is required.",
 		contactRequired: "The contact name is required.",

@@ -14,6 +14,55 @@ export const messages: Translated<typeof source> = {
 		},
 	},
 	codes: {
+		send_purchase_order_success: {
+			title: "Pedido de compra enviado",
+			description: "O fornecedor recebeu um email.",
+		},
+		create_purchase_order_success: {
+			title: "Pedido de compra criado",
+			description: "Ele foi salvo como rascunho.",
+		},
+		patch_purchase_order_success: {
+			title: "Pedido de compra atualizado",
+			description: "O rascunho foi salvo.",
+		},
+		cancel_purchase_order_success: {
+			title: "Pedido de compra cancelado",
+			description: "Ele não será recebido.",
+		},
+		receive_purchase_order_success: {
+			title: "Peças recebidas",
+			description: "O estoque foi atualizado.",
+		},
+		purchase_order_item_not_found: {
+			title: "Item não encontrado",
+			description: "Este item não faz parte do pedido.",
+		},
+		purchase_order_receipt_exceeds_ordered: {
+			title: "Unidades demais",
+			description: "É mais do que ainda falta chegar.",
+		},
+		purchase_order_item_part_deleted: {
+			title: "Peça apagada",
+			description:
+				"A peça deste item foi apagada, então não pode entrar no estoque.",
+		},
+		purchase_order_not_found: {
+			title: "Pedido de compra não encontrado",
+			description: "Este pedido não existe ou foi removido.",
+		},
+		purchase_order_part_other_supplier: {
+			title: "Peça de outro fornecedor",
+			description: "Um pedido só pode ter peças do próprio fornecedor.",
+		},
+		purchase_order_not_draft: {
+			title: "O pedido não pode ser editado",
+			description: "Só um rascunho pode ser alterado.",
+		},
+		purchase_order_invalid_transition: {
+			title: "Não é possível agora",
+			description: "A situação atual do pedido não permite isso.",
+		},
 		create_estimate_success: {
 			title: "Orçamento gerado",
 			description: "Ele foi salvo como rascunho. Abra o PDF para conferir.",
@@ -187,7 +236,7 @@ export const messages: Translated<typeof source> = {
 		},
 		supplier_in_use: {
 			title: "Fornecedor em uso",
-			description: "Mova ou remova as peças dele antes de excluir.",
+			description: "Ele ainda tem peças ou pedidos de compra ligados.",
 		},
 		service_order_department_not_found: {
 			title: "Setor não encontrado",

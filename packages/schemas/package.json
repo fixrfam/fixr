@@ -91,6 +91,10 @@
       "types": "./src/departments.ts",
       "default": "./src/departments.ts"
     },
+    "./purchase-orders": {
+      "types": "./src/purchase-orders.ts",
+      "default": "./src/purchase-orders.ts"
+    },
     "./suppliers": {
       "types": "./src/suppliers.ts",
       "default": "./src/suppliers.ts"

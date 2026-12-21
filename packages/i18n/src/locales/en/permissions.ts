@@ -19,6 +19,7 @@ export const permissions = {
 		services: "Services",
 		settings: "Settings",
 		suppliers: "Suppliers",
+		purchaseOrders: "Purchase orders",
 	},
 	actions: {
 		adjust: "Adjust",
@@ -31,6 +32,8 @@ export const permissions = {
 		security: "Security",
 		sendToCustomer: "Send to customer",
 		update: "Edit",
+		send: "Send",
+		receive: "Receive",
 	},
 	matrix: {
 		title: "Roles and permissions",

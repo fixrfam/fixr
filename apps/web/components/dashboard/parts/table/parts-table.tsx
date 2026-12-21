@@ -11,6 +11,7 @@ import { DataTableViewOptions } from "@/components/ui/data-table-view-options";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { SAMPLE_PARTS } from "@/lib/samples";
 import { cn } from "@/lib/utils";
+import { useOpenPurchaseOrders } from "../../purchase-orders/store";
 import {
 	PICKER_PAGE_SIZE,
 	useCatalogAbility,
@@ -86,9 +87,17 @@ export function PartsTable({
 	});
 	useOutOfRangePage(query, params, setPagination);
 
+	const openOrders = useOpenPurchaseOrders(
+		(query.data?.records ?? []).map((part) => part.id),
+		variant === "stock" && ability.can(permissions.purchaseOrders.read)
+	);
 	const rows = useMemo(
-		() => (query.data?.records ?? []).map(toPartRow),
-		[query.data]
+		() =>
+			(query.data?.records ?? []).map((part) => ({
+				...toPartRow(part),
+				openOrders: openOrders.data?.get(part.id),
+			})),
+		[query.data, openOrders.data]
 	);
 
 	const table = useCatalogTable({

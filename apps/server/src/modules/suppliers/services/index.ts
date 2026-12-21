@@ -231,6 +231,11 @@ export class SuppliersService {
 		if ((await SuppliersRepository.countPartsBySupplier(supplierId)) > 0) {
 			throw new AppError("SUPPLIER_IN_USE");
 		}
+		if (
+			(await SuppliersRepository.countPurchaseOrdersBySupplier(supplierId)) > 0
+		) {
+			throw new AppError("SUPPLIER_IN_USE");
+		}
 
 		await SuppliersRepository.deleteSupplier(supplierId);
 

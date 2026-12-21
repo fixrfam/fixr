@@ -9,6 +9,7 @@ const { repo, pagination } = vi.hoisted(() => ({
 		querySupplierById: vi.fn(),
 		querySupplierByCnpj: vi.fn(),
 		countPartsBySupplier: vi.fn(),
+		countPurchaseOrdersBySupplier: vi.fn(),
 		insertSupplier: vi.fn(),
 		updateSupplier: vi.fn(),
 		deleteSupplier: vi.fn(),
@@ -208,6 +209,7 @@ describe("SuppliersService.deleteSupplier", () => {
 	it("deletes an unused supplier", async () => {
 		repo.querySupplierById.mockResolvedValue(supplier);
 		repo.countPartsBySupplier.mockResolvedValue(0);
+		repo.countPurchaseOrdersBySupplier.mockResolvedValue(0);
 		const reply = createFakeReply();
 
 		await SuppliersService.deleteSupplier({

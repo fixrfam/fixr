@@ -1,11 +1,12 @@
 import type { EventBus } from "../../../core/events/bus";
+import { AppError } from "../../../core/lib/app-error";
 import { InventoryRepository } from "../repositories";
 import { consumePendingPartLines, usesParts } from "../services/consume";
 
 /**
  * The stock follows what happens elsewhere: a part created with units on hand
  * starts its history with them, and an order's parts leave the stock when the
- * order is approved.
+ * order is approved. Parts of a purchase order enter it when they arrive.
  */
 export function registerInventoryEffects(bus: EventBus) {
 	bus.on(
@@ -34,6 +35,31 @@ export function registerInventoryEffects(bus: EventBus) {
 				return;
 			}
 			await consumePendingPartLines(tx, { serviceOrderId, employeeId });
+		}
+	);
+
+	bus.on(
+		"purchaseOrder.received",
+		"inventory.receiveParts",
+		async ({ lines, employeeId }, { tx }) => {
+			// Parts are locked in the same order by every receipt, so two can't
+			// deadlock each other.
+			const ordered = [...lines].sort((a, b) =>
+				a.partId.localeCompare(b.partId)
+			);
+			for (const { partId, quantity, purchaseOrderItemId } of ordered) {
+				const moved = await InventoryRepository.move(tx, {
+					partId,
+					type: "purchase_order",
+					quantity,
+					employeeId,
+					purchaseOrderItemId,
+				});
+				// Only a part deleted in the meantime: undo the whole receipt.
+				if (!moved) {
+					throw new AppError("INVENTORY_PART_NOT_FOUND");
+				}
+			}
 		}
 	);
 }

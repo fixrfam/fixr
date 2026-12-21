@@ -110,6 +110,56 @@ describe("email senders", () => {
 		]);
 	});
 
+	it("sendPurchaseOrderEmail attaches the PDF and replies go to the shop", async () => {
+		send.mockResolvedValue({ data: { id: "e5" }, error: null });
+
+		await emails.sendPurchaseOrderEmail({
+			to: "compras@x.test",
+			appName: "Fixr",
+			replyTo: "loja@fixr.test",
+			supplierName: "Distribuidora X",
+			companyName: "Central",
+			companyContact: "loja@fixr.test",
+			number: "0012",
+			itemCount: 2,
+			total: "R$ 223,00",
+			locale: "pt-BR",
+			attachment: { fileName: "pedido-0012.pdf", contentBase64: "JVBERi0=" },
+		});
+
+		const [message] = send.mock.calls[0]!;
+		expect(message).toMatchObject({
+			to: ["compras@x.test"],
+			replyTo: "loja@fixr.test",
+			subject: "Pedido de compra #0012 da Central",
+			attachments: [{ filename: "pedido-0012.pdf", content: "JVBERi0=" }],
+		});
+		expect(message.html).toContain("loja@fixr.test");
+	});
+
+	it("sendPurchaseOrderCancelledEmail names the order and replies go to the shop", async () => {
+		send.mockResolvedValue({ data: { id: "e6" }, error: null });
+
+		await emails.sendPurchaseOrderCancelledEmail({
+			to: "compras@x.test",
+			appName: "Fixr",
+			replyTo: "loja@fixr.test",
+			supplierName: "Distribuidora X",
+			companyName: "Central",
+			number: "0012",
+			total: "R$ 223,00",
+			locale: "pt-BR",
+		});
+
+		const [message] = send.mock.calls[0]!;
+		expect(message).toMatchObject({
+			to: ["compras@x.test"],
+			replyTo: "loja@fixr.test",
+			subject: "Pedido de compra #0012 da Central cancelado",
+		});
+		expect(message.html).toContain("purchase-order-cancelled.png");
+	});
+
 	it.each([
 		["Central", "Suas ordens de serviço na Central"],
 		[null, "Seu link para acompanhar suas ordens de serviço"],
