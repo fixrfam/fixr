@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	createPurchaseOrderSchema,
 	patchPurchaseOrderSchema,
+	receivePurchaseOrderSchema,
 } from "./purchase-orders";
 
 const item = () => ({ partId: createId(), quantity: 2 });
@@ -51,5 +52,26 @@ describe("patchPurchaseOrderSchema", () => {
 		expect(patchPurchaseOrderSchema.safeParse({ items: [] }).success).toBe(
 			false
 		);
+	});
+});
+
+describe("receivePurchaseOrderSchema", () => {
+	const line = { itemId: createId(), quantity: 2 };
+
+	it("accepts the lines that arrived, with a note", () => {
+		const result = receivePurchaseOrderSchema.safeParse({
+			items: [line],
+			note: "4 missing",
+		});
+
+		expect(result.success).toBe(true);
+	});
+
+	it.each([
+		["no line", []],
+		["the same line twice", [line, line]],
+		["a line with nothing", [{ ...line, quantity: 0 }]],
+	])("refuses %s", (_case, items) => {
+		expect(receivePurchaseOrderSchema.safeParse({ items }).success).toBe(false);
 	});
 });
