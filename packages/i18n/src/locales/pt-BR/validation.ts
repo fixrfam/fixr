@@ -149,6 +149,15 @@ export const validation: Translated<typeof source> = {
 		notesMax: "As observações excedem {{count}} caracteres.",
 		reasonMax: "O motivo excede {{count}} caracteres.",
 	},
+	purchaseOrder: {
+		quantityMax: "Peça no máximo {{count}} unidades.",
+		unitCostMin: "O custo não pode ser negativo.",
+		unitCostMax: "O custo é alto demais.",
+		itemsRequired: "Adicione ao menos uma peça.",
+		itemsMax: "Adicione no máximo {{count}} peças.",
+		duplicatePart: "Cada peça só pode aparecer uma vez.",
+		notesMax: "Use no máximo {{count}} caracteres.",
+	},
 	supplier: {
 		cnpjRequired: "O CNPJ é obrigatório.",
 		contactRequired: "O nome do contato é obrigatório.",

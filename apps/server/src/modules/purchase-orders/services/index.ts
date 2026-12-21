@@ -1,0 +1,337 @@
+import { desc } from "@fixr/db/connection";
+import { purchaseOrders } from "@fixr/db/schema";
+import type { jwtPayload } from "@fixr/schemas/auth";
+import type {
+	createPurchaseOrderSchema,
+	getPurchaseOrdersQuerySchema,
+	patchPurchaseOrderSchema,
+} from "@fixr/schemas/purchase-orders";
+import type { FastifyReply } from "fastify";
+import type { z } from "zod";
+import { AppError } from "../../../core/lib/app-error";
+import {
+	getPaginatedCount,
+	getPaginatedRecords,
+	paginationMeta,
+} from "../../../core/lib/pagination";
+import { apiResponse, paginatedData } from "../../../core/lib/response";
+import { inTransaction } from "../../../core/lib/transaction";
+import {
+	type PurchaseOrderItemInput,
+	PurchaseOrdersRepository,
+	purchaseOrdersListJoins,
+	purchaseOrdersListSelect,
+} from "../repositories";
+import { canTransition } from "./status";
+
+type UserJwt = z.infer<typeof jwtPayload>;
+type ItemRequest = z.infer<typeof createPurchaseOrderSchema>["items"][number];
+
+interface Caller {
+	userJwt: UserJwt;
+	subdomain: string;
+	response: FastifyReply;
+}
+
+const toCents = (value: number) => Math.round(value * 100) / 100;
+
+/** @description Business logic for purchase orders */
+export class PurchaseOrdersService {
+	/** Resolve the caller's company, refusing a subdomain that isn't theirs. */
+	private static resolveCompanyId(userJwt: UserJwt, subdomain: string) {
+		if (!userJwt.company) {
+			throw new AppError("PURCHASE_ORDER_COMPANY_NOT_FOUND");
+		}
+		if (userJwt.company.subdomain !== subdomain) {
+			throw new AppError("PURCHASE_ORDER_NOT_ALLOWED");
+		}
+		return userJwt.company.id;
+	}
+
+	/**
+	 * The lines of an order, with the SKU, name and cost of each part copied.
+	 * Another company's part is reported as not found.
+	 */
+	private static async buildItems(
+		requested: ItemRequest[],
+		companyId: string
+	): Promise<PurchaseOrderItemInput[]> {
+		const found = await PurchaseOrdersRepository.queryPartsOfCompany(
+			requested.map((item) => item.partId),
+			companyId
+		);
+		const byId = new Map(found.map((part) => [part.id, part]));
+
+		return requested.map((item) => {
+			const part = byId.get(item.partId);
+			if (!part) {
+				throw new AppError("PURCHASE_ORDER_PART_NOT_FOUND");
+			}
+			return {
+				partId: part.id,
+				sku: part.sku,
+				name: part.name,
+				quantity: item.quantity,
+				unitCost: item.unitCost ?? part.costPrice,
+			};
+		});
+	}
+
+	static async list({
+		userJwt,
+		subdomain,
+		response,
+		page,
+		perPage,
+		status,
+		supplierId,
+	}: Caller & z.infer<typeof getPurchaseOrdersQuerySchema>) {
+		const companyId = PurchaseOrdersService.resolveCompanyId(
+			userJwt,
+			subdomain
+		);
+		const PER_PAGE = perPage ?? 10;
+		const where = PurchaseOrdersRepository.buildListFilter(companyId, {
+			status,
+			supplierId,
+		});
+
+		const [rows, totalRecords] = await Promise.all([
+			getPaginatedRecords({
+				table: purchaseOrders,
+				select: purchaseOrdersListSelect,
+				joins: purchaseOrdersListJoins,
+				skip: (page - 1) * PER_PAGE,
+				take: PER_PAGE,
+				where,
+				// The number is unique in the company and grows with each order.
+				order: desc(purchaseOrders.number),
+			}),
+			getPaginatedCount({ table: purchaseOrders, where }),
+		]);
+
+		const pagination = paginationMeta({
+			page,
+			perPage: PER_PAGE,
+			totalRecords,
+			recordsOnPage: rows.length,
+		});
+		if (!pagination) {
+			throw new AppError("PURCHASE_ORDER_PAGE_OUT_OF_BOUNDS");
+		}
+
+		const orders = rows as { id: string }[];
+		const totals = await PurchaseOrdersRepository.queryTotals(
+			orders.map((order) => order.id)
+		);
+		const records = orders.map((order) => ({
+			...order,
+			itemCount: totals.get(order.id)?.itemCount ?? 0,
+			total: totals.get(order.id)?.total ?? 0,
+		}));
+
+		return response.status(200).send(
+			apiResponse({
+				status: 200,
+				error: null,
+				code: "list_purchase_orders_success",
+				message: "Purchase orders retrieved successfully.",
+				data: paginatedData({ records, pagination }),
+			})
+		);
+	}
+
+	/** The order with its supplier, lines and history. */
+	private static async detail(purchaseOrderId: string, companyId: string) {
+		const order = await PurchaseOrdersRepository.queryOrder(
+			purchaseOrderId,
+			companyId
+		);
+		if (!order) {
+			throw new AppError("PURCHASE_ORDER_NOT_FOUND");
+		}
+		const [items, history] = await Promise.all([
+			PurchaseOrdersRepository.queryItems(purchaseOrderId),
+			PurchaseOrdersRepository.queryHistory(purchaseOrderId),
+		]);
+		const total = toCents(
+			items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0)
+		);
+
+		return { ...order, total, items, history };
+	}
+
+	static async get({
+		userJwt,
+		subdomain,
+		purchaseOrderId,
+		response,
+	}: Caller & { purchaseOrderId: string }) {
+		const companyId = PurchaseOrdersService.resolveCompanyId(
+			userJwt,
+			subdomain
+		);
+
+		return response.status(200).send(
+			apiResponse({
+				status: 200,
+				error: null,
+				code: "get_purchase_order_success",
+				message: "Purchase order retrieved successfully.",
+				data: await PurchaseOrdersService.detail(purchaseOrderId, companyId),
+			})
+		);
+	}
+
+	static async create({
+		userJwt,
+		subdomain,
+		data,
+		response,
+	}: Caller & { data: z.infer<typeof createPurchaseOrderSchema> }) {
+		const companyId = PurchaseOrdersService.resolveCompanyId(
+			userJwt,
+			subdomain
+		);
+		const supplier = await PurchaseOrdersRepository.querySupplierOfCompany(
+			data.supplierId,
+			companyId
+		);
+		if (!supplier) {
+			throw new AppError("PURCHASE_ORDER_SUPPLIER_NOT_FOUND");
+		}
+		const [items, employeeId] = await Promise.all([
+			PurchaseOrdersService.buildItems(data.items, companyId),
+			PurchaseOrdersRepository.queryEmployeeId(userJwt.id, companyId),
+		]);
+
+		const created = await inTransaction(async (tx) => {
+			const order = await PurchaseOrdersRepository.insertOrder(tx, {
+				companyId,
+				supplierId: supplier.id,
+				createdBy: employeeId,
+				notes: data.notes || null,
+			});
+			await PurchaseOrdersRepository.replaceItems(tx, order.id, items);
+			await PurchaseOrdersRepository.insertHistory(tx, order.id, {
+				fromStatus: null,
+				toStatus: "draft",
+				actorType: "employee",
+				employeeId,
+			});
+			return order;
+		});
+
+		return response.status(201).send(
+			apiResponse({
+				status: 201,
+				error: null,
+				code: "create_purchase_order_success",
+				message: "Purchase order created successfully.",
+				data: created,
+			})
+		);
+	}
+
+	static async patch({
+		userJwt,
+		subdomain,
+		purchaseOrderId,
+		data,
+		response,
+	}: Caller & {
+		purchaseOrderId: string;
+		data: z.infer<typeof patchPurchaseOrderSchema>;
+	}) {
+		const companyId = PurchaseOrdersService.resolveCompanyId(
+			userJwt,
+			subdomain
+		);
+		const items = data.items
+			? await PurchaseOrdersService.buildItems(data.items, companyId)
+			: null;
+
+		await inTransaction(async (tx) => {
+			const order = await PurchaseOrdersRepository.lockOrder(
+				tx,
+				purchaseOrderId,
+				companyId
+			);
+			if (!order) {
+				throw new AppError("PURCHASE_ORDER_NOT_FOUND");
+			}
+			if (order.status !== "draft") {
+				throw new AppError("PURCHASE_ORDER_NOT_DRAFT");
+			}
+			if (items) {
+				await PurchaseOrdersRepository.replaceItems(tx, purchaseOrderId, items);
+			}
+			// Touches the order even when only its lines changed.
+			await PurchaseOrdersRepository.updateOrder(tx, purchaseOrderId, {
+				...(data.notes === undefined ? {} : { notes: data.notes || null }),
+				updatedAt: new Date(),
+			});
+		});
+
+		return response.status(200).send(
+			apiResponse({
+				status: 200,
+				error: null,
+				code: "patch_purchase_order_success",
+				message: "Purchase order updated successfully.",
+				data: await PurchaseOrdersService.detail(purchaseOrderId, companyId),
+			})
+		);
+	}
+
+	static async cancel({
+		userJwt,
+		subdomain,
+		purchaseOrderId,
+		note,
+		response,
+	}: Caller & { purchaseOrderId: string; note?: string | null }) {
+		const companyId = PurchaseOrdersService.resolveCompanyId(
+			userJwt,
+			subdomain
+		);
+		const employeeId = await PurchaseOrdersRepository.queryEmployeeId(
+			userJwt.id,
+			companyId
+		);
+
+		await inTransaction(async (tx) => {
+			const order = await PurchaseOrdersRepository.lockOrder(
+				tx,
+				purchaseOrderId,
+				companyId
+			);
+			if (!order) {
+				throw new AppError("PURCHASE_ORDER_NOT_FOUND");
+			}
+			if (!canTransition(order.status, "cancelled")) {
+				throw new AppError("PURCHASE_ORDER_INVALID_TRANSITION");
+			}
+			await PurchaseOrdersRepository.updateOrder(tx, purchaseOrderId, {
+				status: "cancelled",
+			});
+			await PurchaseOrdersRepository.insertHistory(tx, purchaseOrderId, {
+				fromStatus: order.status,
+				toStatus: "cancelled",
+				actorType: "employee",
+				employeeId,
+				note: note || null,
+			});
+		});
+
+		return response.status(200).send(
+			apiResponse({
+				status: 200,
+				error: null,
+				code: "cancel_purchase_order_success",
+				message: "Purchase order cancelled successfully.",
+				data: await PurchaseOrdersService.detail(purchaseOrderId, companyId),
+			})
+		);
+	}
+}

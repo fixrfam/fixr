@@ -137,7 +137,7 @@ const deleteSupplierSchema: FastifySchema = {
 		}).describe("Supplier deleted successfully."),
 		409: conflictError(
 			"supplier_in_use",
-			"This supplier still has parts linked to it."
+			"This supplier still has parts or purchase orders linked to it."
 		),
 		...companyScopedErrors,
 		404: supplierNotFound,

@@ -1,0 +1,224 @@
+import { createId } from "@paralleldrive/cuid2";
+import { describe, expect, it } from "vitest";
+import { makePart, makeSupplier } from "../../factories";
+import { createTestApp } from "../../helpers/app";
+import { authedInject, createEmployeeSession } from "../../helpers/auth";
+
+const app = await createTestApp();
+
+/** A manager's session with a supplier and two parts of its company. */
+async function setup() {
+	const session = await createEmployeeSession(app, { role: "manager" });
+	const companyId = session.company.id;
+	const supplier = await makeSupplier({ companyId });
+	const screen = await makePart({
+		companyId,
+		supplierId: supplier.id,
+		costPrice: 84.5,
+	});
+	const battery = await makePart({
+		companyId,
+		supplierId: supplier.id,
+		costPrice: 20,
+	});
+	const base = `/companies/${session.company.subdomain}`;
+	const orders = `${base}/purchase-orders`;
+
+	const call = (
+		method: "GET" | "POST" | "PATCH" | "DELETE",
+		url: string,
+		payload?: object
+	) => authedInject(app, session.token, { method, url, payload });
+
+	const create = async () => {
+		const response = await call("POST", orders, {
+			supplierId: supplier.id,
+			items: [
+				{ partId: screen.id, quantity: 2 },
+				{ partId: battery.id, quantity: 3, unitCost: 18 },
+			],
+		});
+		if (response.statusCode !== 201) {
+			throw new Error(`Creating the order failed: ${response.body}`);
+		}
+		return response.json().data as { id: string; number: number };
+	};
+
+	return { ...session, supplier, screen, battery, base, orders, call, create };
+}
+
+describe("creating purchase orders", () => {
+	it("opens a numbered draft with a copy of each part", async () => {
+		const { create, call, orders, employee, screen, battery } = await setup();
+
+		const first = await create();
+		const second = await create();
+		expect([first.number, second.number]).toEqual([1, 2]);
+
+		const response = await call("GET", `${orders}/${first.id}`);
+
+		expect(response.statusCode).toBe(200);
+		expect(response.json().data).toMatchObject({
+			number: 1,
+			status: "draft",
+			origin: "manual",
+			total: 223,
+			items: [
+				{
+					partId: screen.id,
+					sku: screen.sku,
+					name: screen.name,
+					quantity: 2,
+					unitCost: 84.5,
+					receivedQuantity: 0,
+				},
+				{ partId: battery.id, quantity: 3, unitCost: 18 },
+			],
+			history: [
+				{
+					fromStatus: null,
+					toStatus: "draft",
+					actorType: "employee",
+					employee: { id: employee.id },
+				},
+			],
+		});
+	});
+
+	it("gives different numbers to orders created at the same time", async () => {
+		const { create } = await setup();
+
+		const created = await Promise.all([create(), create(), create()]);
+
+		expect(created.map((order) => order.number).sort()).toEqual([1, 2, 3]);
+	});
+
+	it("refuses another company's supplier or part", async () => {
+		const mine = await setup();
+		const theirs = await setup();
+
+		const supplier = await mine.call("POST", mine.orders, {
+			supplierId: theirs.supplier.id,
+			items: [{ partId: mine.screen.id, quantity: 1 }],
+		});
+		const part = await mine.call("POST", mine.orders, {
+			supplierId: mine.supplier.id,
+			items: [{ partId: theirs.screen.id, quantity: 1 }],
+		});
+
+		expect(supplier.statusCode).toBe(404);
+		expect(supplier.json().code).toBe("supplier_not_found");
+		expect(part.statusCode).toBe(404);
+		expect(part.json().code).toBe("part_not_found");
+	});
+});
+
+describe("listing purchase orders", () => {
+	it("lists the company's orders, newest first, filtered by status", async () => {
+		const { create, call, orders, supplier } = await setup();
+		const first = await create();
+		const second = await create();
+		await (await setup()).create();
+		await call("POST", `${orders}/${first.id}/cancel`);
+
+		const all = await call("GET", `${orders}?page=1`);
+		const drafts = await call(
+			"GET",
+			`${orders}?page=1&status=draft&supplierId=${supplier.id}`
+		);
+
+		expect(all.json().data.records).toMatchObject([
+			{ id: second.id, itemCount: 2, total: 223 },
+			{ id: first.id, status: "cancelled", supplier: { id: supplier.id } },
+		]);
+		expect(all.json().data.pagination.total_records).toBe(2);
+		expect(drafts.json().data.records).toMatchObject([{ id: second.id }]);
+	});
+
+	it("hides another company's order", async () => {
+		const mine = await setup();
+		const theirs = await setup();
+		const order = await theirs.create();
+
+		for (const [method, url, payload] of [
+			["GET", `${mine.orders}/${order.id}`, undefined],
+			["PATCH", `${mine.orders}/${order.id}`, { notes: "x" }],
+			["POST", `${mine.orders}/${order.id}/cancel`, undefined],
+		] as const) {
+			const response = await mine.call(method, url, payload);
+			expect(response.statusCode, `${method} ${url}`).toBe(404);
+		}
+	});
+});
+
+describe("editing and cancelling", () => {
+	it("replaces the lines of a draft", async () => {
+		const { create, call, orders, battery } = await setup();
+		const order = await create();
+
+		const response = await call("PATCH", `${orders}/${order.id}`, {
+			notes: "Entregar até sexta",
+			items: [{ partId: battery.id, quantity: 5 }],
+		});
+
+		expect(response.statusCode).toBe(200);
+		expect(response.json().data).toMatchObject({
+			notes: "Entregar até sexta",
+			total: 100,
+			items: [{ partId: battery.id, quantity: 5, unitCost: 20 }],
+		});
+	});
+
+	it("cancels a draft once, after which it can't be edited", async () => {
+		const { create, call, orders } = await setup();
+		const order = await create();
+		const url = `${orders}/${order.id}`;
+
+		const cancelled = await call("POST", `${url}/cancel`, {
+			note: "Pedido errado",
+		});
+		const again = await call("POST", `${url}/cancel`);
+		const edit = await call("PATCH", url, { notes: "x" });
+
+		expect(cancelled.statusCode).toBe(200);
+		expect(cancelled.json().data).toMatchObject({
+			status: "cancelled",
+			history: [
+				{ fromStatus: "draft", toStatus: "cancelled", note: "Pedido errado" },
+				{ toStatus: "draft" },
+			],
+		});
+		expect(again.json().code).toBe("purchase_order_invalid_transition");
+		expect(edit.json().code).toBe("purchase_order_not_draft");
+	});
+
+	it("answers 404 for an order that doesn't exist", async () => {
+		const { call, orders } = await setup();
+
+		const response = await call("GET", `${orders}/${createId()}`);
+
+		expect(response.json().code).toBe("purchase_order_not_found");
+	});
+});
+
+describe("suppliers and parts of an order", () => {
+	it("keeps a supplier with orders, and the order when a part is deleted", async () => {
+		const { create, call, orders, base, supplier, screen, battery } =
+			await setup();
+		const order = await create();
+		for (const part of [screen, battery]) {
+			await call("DELETE", `${base}/parts/${part.id}`);
+		}
+
+		// The factory's parts have no stock history, so both were deleted.
+		const removed = await call("DELETE", `${base}/suppliers/${supplier.id}`);
+		const detail = await call("GET", `${orders}/${order.id}`);
+
+		expect(removed.statusCode).toBe(409);
+		expect(removed.json().code).toBe("supplier_in_use");
+		expect(detail.json().data.items).toMatchObject([
+			{ partId: null, sku: screen.sku },
+			{ partId: null, sku: battery.sku },
+		]);
+	});
+});

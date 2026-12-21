@@ -15,6 +15,30 @@ export const messages = {
 		},
 	},
 	codes: {
+		create_purchase_order_success: {
+			title: "Purchase order created",
+			description: "It was saved as a draft.",
+		},
+		patch_purchase_order_success: {
+			title: "Purchase order updated",
+			description: "The draft was saved.",
+		},
+		cancel_purchase_order_success: {
+			title: "Purchase order cancelled",
+			description: "It will not be received.",
+		},
+		purchase_order_not_found: {
+			title: "Purchase order not found",
+			description: "This order does not exist or was removed.",
+		},
+		purchase_order_not_draft: {
+			title: "Order can't be edited",
+			description: "Only a draft can be changed.",
+		},
+		purchase_order_invalid_transition: {
+			title: "Not possible now",
+			description: "The order's current status doesn't allow this.",
+		},
 		create_estimate_success: {
 			title: "Estimate created",
 			description: "It was saved as a draft. Open the PDF to review it.",
@@ -185,7 +209,7 @@ export const messages = {
 		},
 		supplier_in_use: {
 			title: "Supplier in use",
-			description: "Move or remove its parts before deleting the supplier.",
+			description: "It still has parts or purchase orders linked to it.",
 		},
 		service_order_department_not_found: {
 			title: "Department not found",

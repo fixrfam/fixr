@@ -1,0 +1,223 @@
+import { getCompanyNestedDataSchema } from "@fixr/schemas/companies";
+import {
+	cancelPurchaseOrderSchema,
+	createPurchaseOrderSchema,
+	getPurchaseOrdersQuerySchema,
+	patchPurchaseOrderSchema,
+	purchaseOrderActorTypes,
+	purchaseOrderIdParamsSchema,
+	purchaseOrderOrigins,
+	purchaseOrderStatuses,
+} from "@fixr/schemas/purchase-orders";
+import { paginatedDataSchema } from "@fixr/schemas/utils";
+import type { FastifySchema } from "fastify";
+import { z } from "zod";
+import {
+	companyScopedErrors,
+	conflictError,
+	notFoundError,
+	pageOutOfBoundsError,
+} from "./responses";
+import { zodResponseSchema } from "./types";
+
+const orderNotFound = notFoundError(
+	"purchase_order_not_found",
+	"Purchase order not found."
+);
+
+const summaryShape = {
+	id: z.string(),
+	number: z.number().int(),
+	status: purchaseOrderStatuses,
+	origin: purchaseOrderOrigins,
+	total: z.number(),
+	expectedAt: z.string().nullable(),
+	createdAt: z.coerce.date(),
+};
+
+const listRecordSchema = z.object({
+	...summaryShape,
+	supplier: z.object({ id: z.string(), name: z.string() }),
+	itemCount: z.number().int(),
+});
+
+const detailSchema = z.object({
+	...summaryShape,
+	notes: z.string().nullable(),
+	sentTo: z.string().nullable(),
+	trackingCode: z.string().nullable(),
+	supplier: z.object({ id: z.string(), name: z.string(), email: z.string() }),
+	items: z.array(
+		z.object({
+			id: z.string(),
+			partId: z.string().nullable(),
+			sku: z.string(),
+			name: z.string(),
+			quantity: z.number().int(),
+			unitCost: z.number(),
+			unavailable: z.boolean(),
+			receivedQuantity: z.number().int(),
+		})
+	),
+	history: z.array(
+		z.object({
+			fromStatus: purchaseOrderStatuses.nullable(),
+			toStatus: purchaseOrderStatuses,
+			actorType: purchaseOrderActorTypes,
+			employee: z.object({ id: z.string(), name: z.string() }).nullable(),
+			note: z.string().nullable(),
+			createdAt: z.coerce.date(),
+		})
+	),
+});
+
+const orderParams = getCompanyNestedDataSchema.extend(
+	purchaseOrderIdParamsSchema.shape
+);
+
+const listPurchaseOrdersSchema: FastifySchema = {
+	tags: ["Purchase orders"],
+	summary: "List purchase orders",
+	description: `
+**Lists the company's purchase orders, newest first.**
+
+Filter with \`status\` and \`supplierId\`. Each record carries its number of lines and its total.
+
+Requires \`purchaseOrders:read\`.
+`,
+	params: getCompanyNestedDataSchema,
+	querystring: getPurchaseOrdersQuerySchema,
+	response: {
+		200: zodResponseSchema({
+			status: 200,
+			error: null,
+			message: "Purchase orders retrieved successfully.",
+			code: "list_purchase_orders_success",
+			data: paginatedDataSchema(listRecordSchema),
+		}).describe("Purchase orders retrieved successfully."),
+		416: pageOutOfBoundsError,
+		...companyScopedErrors,
+	},
+	security: [{ JWT: [] }],
+};
+
+const getPurchaseOrderSchema: FastifySchema = {
+	tags: ["Purchase orders"],
+	summary: "Get a purchase order",
+	description: `
+**Returns an order with its supplier, lines and status history.**
+
+\`receivedQuantity\` of a line is what already entered the stock.
+
+Requires \`purchaseOrders:read\`.
+`,
+	params: orderParams,
+	response: {
+		200: zodResponseSchema({
+			status: 200,
+			error: null,
+			message: "Purchase order retrieved successfully.",
+			code: "get_purchase_order_success",
+			data: detailSchema,
+		}).describe("Purchase order retrieved successfully."),
+		...companyScopedErrors,
+		404: orderNotFound,
+	},
+	security: [{ JWT: [] }],
+};
+
+const createPurchaseOrderDocs: FastifySchema = {
+	tags: ["Purchase orders"],
+	summary: "Create a purchase order",
+	description: `
+**Creates a draft order for a supplier**, numbered sequentially in the company.
+
+Each line copies the part's SKU and name. \`unitCost\` is optional: without it the part's cost price is copied. A part appears once per order.
+
+Requires \`purchaseOrders:create\`.
+`,
+	params: getCompanyNestedDataSchema,
+	body: createPurchaseOrderSchema,
+	response: {
+		201: zodResponseSchema({
+			status: 201,
+			error: null,
+			message: "Purchase order created successfully.",
+			code: "create_purchase_order_success",
+			data: z.object({ id: z.string(), number: z.number().int() }),
+		}).describe("Purchase order created successfully."),
+		...companyScopedErrors,
+		404: z.union([
+			notFoundError("supplier_not_found", "Supplier not found."),
+			notFoundError("part_not_found", "Part not found."),
+		]),
+	},
+	security: [{ JWT: [] }],
+};
+
+const patchPurchaseOrderDocs: FastifySchema = {
+	tags: ["Purchase orders"],
+	summary: "Edit a draft purchase order",
+	description: `
+**Changes the notes and lines of a draft.** \`items\` replaces the whole list.
+
+Requires \`purchaseOrders:update\`.
+`,
+	params: orderParams,
+	body: patchPurchaseOrderSchema,
+	response: {
+		200: zodResponseSchema({
+			status: 200,
+			error: null,
+			message: "Purchase order updated successfully.",
+			code: "patch_purchase_order_success",
+			data: detailSchema,
+		}).describe("Purchase order updated successfully."),
+		409: conflictError(
+			"purchase_order_not_draft",
+			"Only a draft purchase order can be edited."
+		),
+		...companyScopedErrors,
+		404: z.union([
+			orderNotFound,
+			notFoundError("part_not_found", "Part not found."),
+		]),
+	},
+	security: [{ JWT: [] }],
+};
+
+const cancelPurchaseOrderDocs: FastifySchema = {
+	tags: ["Purchase orders"],
+	summary: "Cancel a purchase order",
+	description: `
+**Cancels an order** that is \`draft\`, \`sent\` or \`confirmed\`. An optional \`note\` is kept in the history.
+
+Requires \`purchaseOrders:update\`.
+`,
+	params: orderParams,
+	body: cancelPurchaseOrderSchema.nullish(),
+	response: {
+		200: zodResponseSchema({
+			status: 200,
+			error: null,
+			message: "Purchase order cancelled successfully.",
+			code: "cancel_purchase_order_success",
+			data: detailSchema,
+		}).describe("Purchase order cancelled successfully."),
+		409: conflictError(
+			"purchase_order_invalid_transition",
+			"The order's current status doesn't allow this."
+		),
+		...companyScopedErrors,
+		404: orderNotFound,
+	},
+	security: [{ JWT: [] }],
+};
+
+export const purchaseOrdersDocs = {
+	listPurchaseOrdersSchema,
+	getPurchaseOrderSchema,
+	createPurchaseOrderSchema: createPurchaseOrderDocs,
+	patchPurchaseOrderSchema: patchPurchaseOrderDocs,
+	cancelPurchaseOrderSchema: cancelPurchaseOrderDocs,
+};

@@ -14,6 +14,30 @@ export const messages: Translated<typeof source> = {
 		},
 	},
 	codes: {
+		create_purchase_order_success: {
+			title: "Pedido de compra criado",
+			description: "Ele foi salvo como rascunho.",
+		},
+		patch_purchase_order_success: {
+			title: "Pedido de compra atualizado",
+			description: "O rascunho foi salvo.",
+		},
+		cancel_purchase_order_success: {
+			title: "Pedido de compra cancelado",
+			description: "Ele não será recebido.",
+		},
+		purchase_order_not_found: {
+			title: "Pedido de compra não encontrado",
+			description: "Este pedido não existe ou foi removido.",
+		},
+		purchase_order_not_draft: {
+			title: "O pedido não pode ser editado",
+			description: "Só um rascunho pode ser alterado.",
+		},
+		purchase_order_invalid_transition: {
+			title: "Não é possível agora",
+			description: "A situação atual do pedido não permite isso.",
+		},
 		create_estimate_success: {
 			title: "Orçamento gerado",
 			description: "Ele foi salvo como rascunho. Abra o PDF para conferir.",
@@ -187,7 +211,7 @@ export const messages: Translated<typeof source> = {
 		},
 		supplier_in_use: {
 			title: "Fornecedor em uso",
-			description: "Mova ou remova as peças dele antes de excluir.",
+			description: "Ele ainda tem peças ou pedidos de compra ligados.",
 		},
 		service_order_department_not_found: {
 			title: "Setor não encontrado",

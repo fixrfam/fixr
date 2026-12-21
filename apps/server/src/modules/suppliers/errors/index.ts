@@ -24,7 +24,7 @@ export const suppliersErrors = defineErrors({
 	},
 	SUPPLIER_IN_USE: {
 		code: "supplier_in_use",
-		message: "This supplier still has parts linked to it.",
+		message: "This supplier still has parts or purchase orders linked to it.",
 		status: 409,
 	},
 	SUPPLIER_PAGE_OUT_OF_BOUNDS: {
