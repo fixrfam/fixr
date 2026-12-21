@@ -260,6 +260,11 @@ const SAMPLE_BODIES: Record<string, Record<string, unknown>> = {
 		email: "fornecedor@fixr.test",
 	},
 	"PATCH /companies/:subdomain/suppliers/:supplierId": {},
+	"POST /companies/:subdomain/purchase-orders": {
+		supplierId: createId(),
+		items: [{ partId: createId(), quantity: 1 }],
+	},
+	"PATCH /companies/:subdomain/purchase-orders/:purchaseOrderId": {},
 	"POST /companies/:subdomain/parts": {
 		sku: "SKU-1",
 		name: "Bateria",

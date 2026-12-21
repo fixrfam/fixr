@@ -6,9 +6,12 @@ import { authedInject, createEmployeeSession } from "../../helpers/auth";
 
 const app = await createTestApp();
 
-/** A manager's session with a supplier and two parts of its company. */
-async function setup() {
-	const session = await createEmployeeSession(app, { role: "manager" });
+/**
+ * A session with a supplier and two parts of its company. A manager by default;
+ * only an admin deletes parts and suppliers.
+ */
+async function setup(role: "manager" | "admin" = "manager") {
+	const session = await createEmployeeSession(app, { role });
 	const companyId = session.company.id;
 	const supplier = await makeSupplier({ companyId });
 	const screen = await makePart({
@@ -204,10 +207,11 @@ describe("editing and cancelling", () => {
 describe("suppliers and parts of an order", () => {
 	it("keeps a supplier with orders, and the order when a part is deleted", async () => {
 		const { create, call, orders, base, supplier, screen, battery } =
-			await setup();
+			await setup("admin");
 		const order = await create();
 		for (const part of [screen, battery]) {
-			await call("DELETE", `${base}/parts/${part.id}`);
+			const deleted = await call("DELETE", `${base}/parts/${part.id}`);
+			expect(deleted.statusCode).toBe(200);
 		}
 
 		// The factory's parts have no stock history, so both were deleted.
