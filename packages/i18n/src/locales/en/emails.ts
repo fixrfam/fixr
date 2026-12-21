@@ -61,6 +61,20 @@ export const emails = {
 		footer:
 			"You got this email because {{company}} sent you an estimate through Fixr. If you didn't ask for one, ignore it.",
 	},
+	purchaseOrder: {
+		subject: "Purchase order #{{number}} from {{company}}",
+		preview: "{{company}} sent you an order of {{total}}.",
+		heading: "You have a new purchase order",
+		lead: "Hi {{name}}, {{company}} would like to order the parts listed in the attached PDF.",
+		numberLabel: "Order",
+		itemsLabel: "Different parts",
+		totalLabel: "Total",
+		note: "To confirm or ask about this order, get in touch with {{company}}.",
+		noteWithContact:
+			"To confirm or ask about this order, contact {{company}} at {{contact}}.",
+		footer:
+			"You got this email because {{company}} sent you a purchase order through Fixr.",
+	},
 	verification: {
 		subject: "Confirm your email on {{app}}",
 		preview: "One click and your account is ready.",

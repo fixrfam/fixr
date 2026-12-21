@@ -12,6 +12,7 @@ import type { FastifyRequest } from "fastify";
 import type { z } from "zod";
 import { purchaseOrdersDocs } from "../../../core/docs/purchase-orders.docs";
 import type { FastifyTypedInstance } from "../../../core/interfaces/fastify";
+import { requestLocale } from "../../../core/lib/locale";
 import { authenticateEmployeeOrApiKey } from "../../../core/middlewares/authenticate-employee-or-api-key";
 import { requirePermission } from "../../../core/middlewares/rbac";
 import { withErrorHandler } from "../../../core/middlewares/with-error-handler";
@@ -117,6 +118,44 @@ export function purchaseOrdersRoutes(fastify: FastifyTypedInstance) {
 				...caller(request),
 				purchaseOrderId: orderId(request),
 				note: cancelPurchaseOrderSchema.parse(request.body ?? {}).note,
+				response,
+			});
+		})
+	);
+
+	fastify.get(
+		"/:purchaseOrderId/pdf",
+		{
+			preHandler: [
+				authenticateEmployeeOrApiKey,
+				requirePermission(permissions.purchaseOrders.read),
+			],
+			schema: purchaseOrdersDocs.getPurchaseOrderPdfSchema,
+		},
+		withErrorHandler(async (request, response) => {
+			await PurchaseOrdersController.getPdf({
+				...caller(request),
+				purchaseOrderId: orderId(request),
+				locale: requestLocale(request),
+				response,
+			});
+		})
+	);
+
+	fastify.post(
+		"/:purchaseOrderId/send",
+		{
+			preHandler: [
+				authenticateEmployeeOrApiKey,
+				requirePermission(permissions.purchaseOrders.send),
+			],
+			schema: purchaseOrdersDocs.sendPurchaseOrderSchema,
+		},
+		withErrorHandler(async (request, response) => {
+			await PurchaseOrdersController.send({
+				...caller(request),
+				purchaseOrderId: orderId(request),
+				locale: requestLocale(request),
 				response,
 			});
 		})

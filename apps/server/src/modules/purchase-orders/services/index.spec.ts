@@ -2,13 +2,15 @@ import { createId } from "@paralleldrive/cuid2";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { asReply, createFakeReply } from "@/test/helpers/fake-reply";
 
-const { repo, pagination } = vi.hoisted(() => ({
+const { repo, pagination, mail } = vi.hoisted(() => ({
+	mail: { queueEmail: vi.fn(), createEmailQueue: vi.fn(() => "QUEUE") },
 	repo: {
 		buildListFilter: vi.fn(() => "FILTER"),
 		queryTotals: vi.fn(),
 		queryOrder: vi.fn(),
 		queryItems: vi.fn(),
 		queryHistory: vi.fn(),
+		queryParties: vi.fn(),
 		querySupplierOfCompany: vi.fn(),
 		queryPartsOfCompany: vi.fn(),
 		queryEmployeeId: vi.fn(),
@@ -21,6 +23,13 @@ const { repo, pagination } = vi.hoisted(() => ({
 	pagination: { getPaginatedRecords: vi.fn(), getPaginatedCount: vi.fn() },
 }));
 
+vi.mock("@fixr/mail/queue", () => mail);
+vi.mock("../../../config/redis", () => ({ redis: {} }));
+vi.mock("../../estimates/pdf/render", () => ({ fetchLogo: async () => null }));
+vi.mock("../pdf/render", () => ({
+	renderPurchaseOrderPdf: async () => Buffer.from("%PDF-"),
+	purchaseOrderFileName: () => "order.pdf",
+}));
 vi.mock("../repositories", () => ({
 	PurchaseOrdersRepository: repo,
 	purchaseOrdersListSelect: {},
@@ -273,5 +282,97 @@ describe("cancel", () => {
 
 		await expect(cancel()).rejects.toMatchObject({ code });
 		expect(repo.updateOrder).not.toHaveBeenCalled();
+	});
+});
+
+describe("send and PDF", () => {
+	const send = () =>
+		PurchaseOrdersService.send({
+			...caller().base,
+			purchaseOrderId: orderId,
+			locale: "en",
+		});
+	const parties = (email: string | null) => {
+		repo.queryOrder.mockResolvedValue({
+			id: orderId,
+			number: 12,
+			supplier: { name: "X", email: "x@x.dev" },
+		});
+		repo.queryItems.mockResolvedValue([{ quantity: 2, unitCost: 5 }]);
+		repo.queryHistory.mockResolvedValue([]);
+		repo.queryParties.mockResolvedValue({
+			company: { name: "Fixr", email, phone: "11999999999", logoUrl: null },
+			supplier: {},
+		});
+	};
+
+	it("marks a draft as sent and queues the email", async () => {
+		parties("shop@fixr.dev");
+		repo.lockOrder.mockResolvedValue({ status: "draft" });
+
+		await send();
+
+		expect(repo.updateOrder).toHaveBeenCalledWith("TX", orderId, {
+			status: "sent",
+			sentTo: "x@x.dev",
+		});
+		expect(repo.insertHistory).toHaveBeenCalledOnce();
+		expect(mail.queueEmail).toHaveBeenCalledWith(
+			"QUEUE",
+			expect.objectContaining({
+				payload: expect.objectContaining({
+					number: "0012",
+					replyTo: "shop@fixr.dev",
+					companyContact: "shop@fixr.dev",
+				}),
+			})
+		);
+	});
+
+	it("sends again without recording a status change", async () => {
+		parties(null);
+		repo.lockOrder.mockResolvedValue({ status: "sent" });
+
+		await send();
+
+		expect(repo.insertHistory).not.toHaveBeenCalled();
+		expect(mail.queueEmail).toHaveBeenCalledWith(
+			"QUEUE",
+			expect.objectContaining({
+				payload: expect.objectContaining({ companyContact: "11999999999" }),
+			})
+		);
+	});
+
+	it.each([
+		[null, "purchase_order_not_found"],
+		[{ status: "cancelled" }, "purchase_order_invalid_transition"],
+	])("sends nothing when the order is %o", async (order, code) => {
+		parties(null);
+		repo.lockOrder.mockResolvedValue(order);
+
+		await expect(send()).rejects.toMatchObject({ code });
+		expect(mail.queueEmail).not.toHaveBeenCalled();
+	});
+
+	it("serves the PDF inline", async () => {
+		parties(null);
+		const reply = createFakeReply() as ReturnType<typeof createFakeReply> & {
+			header: ReturnType<typeof vi.fn>;
+		};
+		reply.header = vi.fn(() => reply);
+
+		await PurchaseOrdersService.getPdf({
+			userJwt,
+			subdomain: "fixr",
+			purchaseOrderId: orderId,
+			locale: "en",
+			response: asReply(reply),
+		});
+
+		expect(reply.header).toHaveBeenCalledWith(
+			"Content-Disposition",
+			'inline; filename="order.pdf"'
+		);
 	});
 });

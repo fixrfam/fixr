@@ -1,10 +1,17 @@
+import { createEmailQueue } from "@fixr/mail/queue";
 import { createId } from "@paralleldrive/cuid2";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { redis } from "@/src/config/redis";
 import { makePart, makeSupplier } from "../../factories";
 import { createTestApp } from "../../helpers/app";
 import { authedInject, createEmployeeSession } from "../../helpers/auth";
 
 const app = await createTestApp();
+const queue = createEmailQueue(redis);
+
+afterAll(async () => {
+	await queue.close();
+});
 
 /**
  * A session with a supplier and two parts of its company. A manager by default;
@@ -224,5 +231,74 @@ describe("suppliers and parts of an order", () => {
 			{ partId: null, sku: screen.sku },
 			{ partId: null, sku: battery.sku },
 		]);
+	});
+});
+
+describe("sending to the supplier", () => {
+	it("marks the draft as sent and queues the email with the PDF", async () => {
+		const { create, call, orders, supplier } = await setup();
+		const order = await create();
+		const url = `${orders}/${order.id}`;
+
+		const sent = await call("POST", `${url}/send`);
+		const detail = await call("GET", url);
+
+		expect(sent.statusCode).toBe(200);
+		expect(sent.json().data).toEqual({
+			status: "sent",
+			sentTo: supplier.email,
+		});
+		expect(detail.json().data).toMatchObject({
+			status: "sent",
+			sentTo: supplier.email,
+			history: [{ fromStatus: "draft", toStatus: "sent" }, {}],
+		});
+		const jobs = await queue.getJobs(["waiting"]);
+		expect(jobs.map((job) => job.data)).toMatchObject([
+			{
+				job: "sendPurchaseOrderEmail",
+				payload: {
+					to: supplier.email,
+					number: "0001",
+					itemCount: 2,
+					attachment: { contentBase64: expect.any(String) },
+				},
+			},
+		]);
+	});
+
+	it("sends again without a second history entry", async () => {
+		const { create, call, orders } = await setup();
+		const url = `${orders}/${(await create()).id}`;
+		await call("POST", `${url}/send`);
+
+		const again = await call("POST", `${url}/send`);
+		const detail = await call("GET", url);
+
+		expect(again.statusCode).toBe(200);
+		expect(detail.json().data.history).toHaveLength(2);
+		expect(await queue.getJobs(["waiting"])).toHaveLength(2);
+	});
+
+	it("refuses to send a cancelled order", async () => {
+		const { create, call, orders } = await setup();
+		const url = `${orders}/${(await create()).id}`;
+		await call("POST", `${url}/cancel`);
+
+		const response = await call("POST", `${url}/send`);
+
+		expect(response.json().code).toBe("purchase_order_invalid_transition");
+		expect(await queue.getJobs(["waiting"])).toHaveLength(0);
+	});
+
+	it("serves the PDF", async () => {
+		const { create, call, orders } = await setup();
+		const order = await create();
+
+		const response = await call("GET", `${orders}/${order.id}/pdf`);
+
+		expect(response.statusCode).toBe(200);
+		expect(response.headers["content-type"]).toContain("application/pdf");
+		expect(response.rawPayload.subarray(0, 5).toString()).toBe("%PDF-");
 	});
 });

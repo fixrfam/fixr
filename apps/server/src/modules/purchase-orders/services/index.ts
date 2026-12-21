@@ -1,5 +1,8 @@
+import { APP_NAME } from "@fixr/constants/app";
 import { desc } from "@fixr/db/connection";
 import { purchaseOrders } from "@fixr/db/schema";
+import { createTranslator, type Locale } from "@fixr/i18n";
+import { createEmailQueue, queueEmail } from "@fixr/mail/queue";
 import type { jwtPayload } from "@fixr/schemas/auth";
 import type {
 	createPurchaseOrderSchema,
@@ -8,6 +11,7 @@ import type {
 } from "@fixr/schemas/purchase-orders";
 import type { FastifyReply } from "fastify";
 import type { z } from "zod";
+import { redis } from "../../../config/redis";
 import { AppError } from "../../../core/lib/app-error";
 import {
 	getPaginatedCount,
@@ -16,6 +20,9 @@ import {
 } from "../../../core/lib/pagination";
 import { apiResponse, paginatedData } from "../../../core/lib/response";
 import { inTransaction } from "../../../core/lib/transaction";
+import { fetchLogo } from "../../estimates/pdf/render";
+import { orderNumber } from "../pdf/purchase-order-document";
+import { purchaseOrderFileName, renderPurchaseOrderPdf } from "../pdf/render";
 import {
 	type PurchaseOrderItemInput,
 	PurchaseOrdersRepository,
@@ -331,6 +338,150 @@ export class PurchaseOrdersService {
 				code: "cancel_purchase_order_success",
 				message: "Purchase order cancelled successfully.",
 				data: await PurchaseOrdersService.detail(purchaseOrderId, companyId),
+			})
+		);
+	}
+
+	/** Render the PDF of an order of the company (also used by the email). */
+	private static async buildPdf(
+		purchaseOrderId: string,
+		companyId: string,
+		locale: Locale
+	) {
+		const order = await PurchaseOrdersService.detail(
+			purchaseOrderId,
+			companyId
+		);
+		const parties =
+			await PurchaseOrdersRepository.queryParties(purchaseOrderId);
+		if (!parties) {
+			throw new AppError("PURCHASE_ORDER_NOT_FOUND");
+		}
+
+		const { logoUrl, ...company } = parties.company;
+		const pdf = await renderPurchaseOrderPdf(
+			{
+				number: order.number,
+				createdAt: order.createdAt,
+				notes: order.notes,
+				company: { ...company, logo: await fetchLogo(logoUrl) },
+				supplier: parties.supplier,
+				items: order.items,
+				total: order.total,
+			},
+			locale
+		);
+		const fileName = purchaseOrderFileName(order.number, locale);
+
+		return { pdf, fileName, order, ...parties };
+	}
+
+	static async getPdf({
+		userJwt,
+		subdomain,
+		purchaseOrderId,
+		locale,
+		response,
+	}: Caller & { purchaseOrderId: string; locale: Locale }) {
+		const companyId = PurchaseOrdersService.resolveCompanyId(
+			userJwt,
+			subdomain
+		);
+		const { pdf, fileName } = await PurchaseOrdersService.buildPdf(
+			purchaseOrderId,
+			companyId,
+			locale
+		);
+
+		return response
+			.status(200)
+			.header("Content-Type", "application/pdf")
+			.header("Content-Disposition", `inline; filename="${fileName}"`)
+			.send(pdf);
+	}
+
+	/**
+	 * Email the order to the supplier with the PDF attached. A draft becomes
+	 * `sent`; a sent order can be sent again.
+	 *
+	 * The status is committed before the email is built and queued, so the PDF
+	 * is of an order that can no longer change. If queueing fails, sending
+	 * again retries it.
+	 */
+	static async send({
+		userJwt,
+		subdomain,
+		purchaseOrderId,
+		locale,
+		response,
+	}: Caller & { purchaseOrderId: string; locale: Locale }) {
+		const companyId = PurchaseOrdersService.resolveCompanyId(
+			userJwt,
+			subdomain
+		);
+		const { supplier } = await PurchaseOrdersService.detail(
+			purchaseOrderId,
+			companyId
+		);
+		const employeeId = await PurchaseOrdersRepository.queryEmployeeId(
+			userJwt.id,
+			companyId
+		);
+
+		await inTransaction(async (tx) => {
+			const order = await PurchaseOrdersRepository.lockOrder(
+				tx,
+				purchaseOrderId,
+				companyId
+			);
+			if (!order) {
+				throw new AppError("PURCHASE_ORDER_NOT_FOUND");
+			}
+			const resending = order.status === "sent";
+			if (!(resending || canTransition(order.status, "sent"))) {
+				throw new AppError("PURCHASE_ORDER_INVALID_TRANSITION");
+			}
+			await PurchaseOrdersRepository.updateOrder(tx, purchaseOrderId, {
+				status: "sent",
+				sentTo: supplier.email,
+			});
+			if (!resending) {
+				await PurchaseOrdersRepository.insertHistory(tx, purchaseOrderId, {
+					fromStatus: order.status,
+					toStatus: "sent",
+					actorType: "employee",
+					employeeId,
+				});
+			}
+		});
+
+		const { pdf, fileName, order, company } =
+			await PurchaseOrdersService.buildPdf(purchaseOrderId, companyId, locale);
+
+		await queueEmail(createEmailQueue(redis), {
+			job: "sendPurchaseOrderEmail",
+			payload: {
+				to: supplier.email,
+				appName: APP_NAME,
+				locale,
+				replyTo: company.email ?? undefined,
+				supplierName: supplier.name,
+				companyName: company.name,
+				companyContact: company.email ?? company.phone,
+				number: orderNumber(order.number),
+				itemCount: order.items.length,
+				total: createTranslator(locale).format.currency(order.total),
+				attachment: { fileName, contentBase64: pdf.toString("base64") },
+			},
+		});
+
+		return response.status(200).send(
+			apiResponse({
+				status: 200,
+				error: null,
+				code: "send_purchase_order_success",
+				message: "Purchase order sent to the supplier.",
+				data: { status: "sent", sentTo: supplier.email },
 			})
 		);
 	}

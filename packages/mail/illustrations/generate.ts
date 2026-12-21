@@ -402,6 +402,44 @@ const scenes: Record<string, () => Svg> = {
 		return s;
 	},
 
+	/** A part runs low, the order goes to the supplier, the box arrives. */
+	"purchase-order": () => {
+		let s = steps(COL);
+		// 1. The stock list, one part running out.
+		s += card(COL[0]! - 100, 100, 200, 220);
+		s += text(COL[0]! - 78, 122, 80, c.textStrong);
+		for (let i = 0; i < 4; i++) {
+			const y = 152 + i * 40;
+			const low = i === 1;
+			s += r(COL[0]! - 78, y, 18, 18, low ? c.redSoft : "#f1f3f7", 5);
+			s += text(COL[0]! - 50, y + 5, [80, 70, 90, 60][i]!);
+			s += r(
+				COL[0]! + 50,
+				y + 2,
+				low ? 16 : 30,
+				14,
+				low ? c.red : c.blueSoft,
+				7
+			);
+		}
+		// 2. The order, in the supplier's inbox.
+		s += card(COL[1]! - 90, 92, 180, 150);
+		s += text(COL[1]! - 68, 114, 80, c.textStrong);
+		for (let i = 0; i < 3; i++) {
+			s += text(COL[1]! - 68, 142 + i * 22, [90, 74, 100][i]!);
+			s += text(COL[1]! + 40, 142 + i * 22, 28, c.textStrong);
+		}
+		s += envelope(COL[1]! - 76, 224, 152, 104);
+		// 3. The box arrives and the stock is full again.
+		const bx = COL[2]! - 80;
+		s += card(bx, 160, 160, 130, 10);
+		s += r(bx + 62, 160, 36, 46, c.blueSoft, 4);
+		s += r(bx + 20, 244, 70, 8, c.textStrong, 4);
+		s += r(bx + 20, 262, 44, 8, c.text, 4);
+		s += circle(bx + 160, 160, 24, c.blue) + check(bx + 160, 160, 20);
+		return s;
+	},
+
 	/** The email arrives, the click confirms it, the account is ready. */
 	verification: () => {
 		let s = steps(COL);

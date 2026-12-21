@@ -21,6 +21,7 @@ import { models } from "./models";
 import { parts } from "./parts";
 import { permissions } from "./permissions";
 import { portal } from "./portal";
+import { purchaseOrders } from "./purchase-orders";
 import { roles } from "./roles";
 import { serviceOrders } from "./service-orders";
 import { services } from "./services";
@@ -48,6 +49,7 @@ export const ptBR: Translated<typeof en> = {
 	parts,
 	permissions,
 	portal,
+	purchaseOrders,
 	roles,
 	departments,
 	serviceOrders,

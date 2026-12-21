@@ -60,6 +60,20 @@ export const emails: Translated<typeof source> = {
 		footer:
 			"Você recebeu este email porque a {{company}} te enviou um orçamento pelo Fixr. Se não pediu, ignore.",
 	},
+	purchaseOrder: {
+		subject: "Pedido de compra #{{number}} da {{company}}",
+		preview: "A {{company}} te enviou um pedido de {{total}}.",
+		heading: "Você tem um novo pedido de compra",
+		lead: "Olá, {{name}}. A {{company}} quer pedir as peças listadas no PDF em anexo.",
+		numberLabel: "Pedido",
+		itemsLabel: "Peças diferentes",
+		totalLabel: "Total",
+		note: "Para confirmar ou tirar dúvidas sobre o pedido, fale com a {{company}}.",
+		noteWithContact:
+			"Para confirmar ou tirar dúvidas sobre o pedido, fale com a {{company}} em {{contact}}.",
+		footer:
+			"Você recebeu este email porque a {{company}} te enviou um pedido de compra pelo Fixr.",
+	},
 	verification: {
 		subject: "Confirme seu email no {{app}}",
 		preview: "Um clique e sua conta está pronta.",

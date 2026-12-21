@@ -15,6 +15,10 @@ export const messages = {
 		},
 	},
 	codes: {
+		send_purchase_order_success: {
+			title: "Purchase order sent",
+			description: "The supplier was emailed.",
+		},
 		create_purchase_order_success: {
 			title: "Purchase order created",
 			description: "It was saved as a draft.",

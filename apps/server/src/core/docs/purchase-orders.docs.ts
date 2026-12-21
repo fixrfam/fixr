@@ -214,7 +214,54 @@ Requires \`purchaseOrders:update\`.
 	security: [{ JWT: [] }],
 };
 
+const getPurchaseOrderPdfSchema: FastifySchema = {
+	tags: ["Purchase orders"],
+	summary: "Get the purchase order PDF",
+	description: `
+**Returns the order as a PDF** (\`application/pdf\`), in the language of \`Accept-Language\`.
+
+Requires \`purchaseOrders:read\`.
+`,
+	params: orderParams,
+	response: {
+		...companyScopedErrors,
+		404: orderNotFound,
+	},
+	security: [{ JWT: [] }],
+};
+
+const sendPurchaseOrderDocs: FastifySchema = {
+	tags: ["Purchase orders"],
+	summary: "Send a purchase order to the supplier",
+	description: `
+**Emails the order to the supplier's address with the PDF attached.**
+
+A \`draft\` becomes \`sent\`. A \`sent\` order can be sent again. Replies go to the company's email, when it has one.
+
+Requires \`purchaseOrders:send\`.
+`,
+	params: orderParams,
+	response: {
+		200: zodResponseSchema({
+			status: 200,
+			error: null,
+			message: "Purchase order sent to the supplier.",
+			code: "send_purchase_order_success",
+			data: z.object({ status: z.literal("sent"), sentTo: z.string() }),
+		}).describe("Purchase order sent to the supplier."),
+		409: conflictError(
+			"purchase_order_invalid_transition",
+			"The order's current status doesn't allow this."
+		),
+		...companyScopedErrors,
+		404: orderNotFound,
+	},
+	security: [{ JWT: [] }],
+};
+
 export const purchaseOrdersDocs = {
+	getPurchaseOrderPdfSchema,
+	sendPurchaseOrderSchema: sendPurchaseOrderDocs,
 	listPurchaseOrdersSchema,
 	getPurchaseOrderSchema,
 	createPurchaseOrderSchema: createPurchaseOrderDocs,

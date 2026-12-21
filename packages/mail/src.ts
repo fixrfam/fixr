@@ -14,6 +14,7 @@ export type Illustration =
 	| "account-deletion"
 	| "invite"
 	| "estimate"
+	| "purchase-order"
 	| "portal-access";
 
 export const illustrationUrl = (name: Illustration) =>

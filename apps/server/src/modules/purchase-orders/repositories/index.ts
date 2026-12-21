@@ -153,6 +153,35 @@ export class PurchaseOrdersRepository {
 		}));
 	}
 
+	/** The shop and the supplier of an order, as the PDF and the email print them. */
+	static async queryParties(purchaseOrderId: string) {
+		const [row] = await db
+			.select({
+				company: {
+					name: companies.name,
+					cnpj: companies.cnpj,
+					address: companies.address,
+					email: companies.email,
+					phone: companies.phone,
+					website: companies.website,
+					logoUrl: companies.logoUrl,
+				},
+				supplier: {
+					name: suppliers.name,
+					cnpj: suppliers.cnpj,
+					contact: suppliers.contact,
+					email: suppliers.email,
+					phone: suppliers.phone,
+				},
+			})
+			.from(purchaseOrders)
+			.innerJoin(companies, eq(companies.id, purchaseOrders.companyId))
+			.innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
+			.where(eq(purchaseOrders.id, purchaseOrderId))
+			.limit(1);
+		return row ?? null;
+	}
+
 	static async queryHistory(purchaseOrderId: string) {
 		return await db
 			.select({

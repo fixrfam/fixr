@@ -1,7 +1,8 @@
 import { PurchaseOrdersService } from "../services";
 
-type Params<K extends "list" | "get" | "create" | "patch" | "cancel"> =
-	Parameters<(typeof PurchaseOrdersService)[K]>[0];
+type Params<
+	K extends "list" | "get" | "create" | "patch" | "cancel" | "getPdf" | "send",
+> = Parameters<(typeof PurchaseOrdersService)[K]>[0];
 
 /** @description Purchase orders request handlers */
 export class PurchaseOrdersController {
@@ -23,5 +24,13 @@ export class PurchaseOrdersController {
 
 	static cancel(params: Params<"cancel">) {
 		return PurchaseOrdersService.cancel(params);
+	}
+
+	static getPdf(params: Params<"getPdf">) {
+		return PurchaseOrdersService.getPdf(params);
+	}
+
+	static send(params: Params<"send">) {
+		return PurchaseOrdersService.send(params);
 	}
 }

@@ -5,6 +5,7 @@ import { renderEmail as renderEstimate } from "./estimate";
 import { renderEmail as renderInvite } from "./invite";
 import { renderEmail as renderPasswordReset } from "./password-reset";
 import { renderEmail as renderPortalAccess } from "./portal-access";
+import { renderEmail as renderPurchaseOrder } from "./purchase-order";
 import { renderEmail as renderVerification } from "./verification";
 
 const linkProps = {
@@ -144,6 +145,39 @@ describe("portal access email", () => {
 
 		expect(html).toContain(
 			createTranslator("pt-BR").t("emails.portalAccess.cta")
+		);
+	});
+});
+
+const purchaseOrder = {
+	supplierName: "Distribuidora X",
+	companyName: "Central",
+	number: "0012",
+	itemCount: 3,
+	total: "R$ 840,00",
+};
+
+describe("purchase order email", () => {
+	it("renders the order summary and how to reach the shop", async () => {
+		const html = await renderPurchaseOrder({
+			...purchaseOrder,
+			companyContact: "compras@central.dev",
+		});
+
+		expect(html).toContain("0012");
+		expect(html).toContain("R$ 840,00");
+		expect(html).toContain("compras@central.dev");
+		expect(html).toContain("/emails/process/purchase-order.png");
+	});
+
+	it("renders in Portuguese for a pt-BR recipient", async () => {
+		const html = await renderPurchaseOrder({
+			...purchaseOrder,
+			locale: "pt-BR",
+		});
+
+		expect(html).toContain(
+			createTranslator("pt-BR").t("emails.purchaseOrder.numberLabel")
 		);
 	});
 });

@@ -17,6 +17,10 @@ import {
 	type EmailProps as PortalAccessEmailProps,
 	renderEmail as renderPortalAccessEmail,
 } from "../emails/portal-access";
+import {
+	type EmailProps as PurchaseOrderEmailProps,
+	renderEmail as renderPurchaseOrderEmail,
+} from "../emails/purchase-order";
 import { renderEmail as renderVerificationEmail } from "../emails/verification";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -48,9 +52,12 @@ const sendEmail = async ({
 	subject,
 	html,
 	attachments,
+	replyTo,
 }: EmailCommonProps & {
 	html: string;
 	subject: string;
+	/** Where a reply goes; the sender address doesn't receive mail. */
+	replyTo?: string;
 	attachments?: EmailAttachment[];
 }) => {
 	try {
@@ -59,6 +66,7 @@ const sendEmail = async ({
 			to: [to],
 			subject,
 			html,
+			replyTo,
 			attachments: attachments?.map((attachment) => ({
 				filename: attachment.fileName,
 				content: attachment.contentBase64,
@@ -180,6 +188,27 @@ export const sendEstimateEmail = async ({
 		attachments: [attachment],
 	});
 
+export const sendPurchaseOrderEmail = async ({
+	to,
+	appName,
+	locale = defaultLocale,
+	attachment,
+	replyTo,
+	...props
+}: Omit<PurchaseOrderEmailProps, "locale"> &
+	EmailCommonProps & { attachment: EmailAttachment; replyTo?: string }) =>
+	sendEmail({
+		to,
+		appName,
+		replyTo,
+		subject: createTranslator(locale).t("emails.purchaseOrder.subject", {
+			number: props.number,
+			company: props.companyName,
+		}),
+		html: await renderPurchaseOrderEmail({ ...props, locale }),
+		attachments: [attachment],
+	});
+
 export const sendPortalAccessEmail = async ({
 	to,
 	appName,
@@ -207,4 +236,5 @@ export const emails = {
 	sendPasswordResetEmail,
 	sendEstimateEmail,
 	sendPortalAccessEmail,
+	sendPurchaseOrderEmail,
 };

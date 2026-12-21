@@ -14,6 +14,10 @@ export const messages: Translated<typeof source> = {
 		},
 	},
 	codes: {
+		send_purchase_order_success: {
+			title: "Pedido de compra enviado",
+			description: "O fornecedor recebeu um email.",
+		},
 		create_purchase_order_success: {
 			title: "Pedido de compra criado",
 			description: "Ele foi salvo como rascunho.",
