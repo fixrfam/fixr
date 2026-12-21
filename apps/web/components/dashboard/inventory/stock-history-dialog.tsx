@@ -83,6 +83,20 @@ function MovementItem({
 							</DashLink>
 						</>
 					)}
+					{movement.purchaseOrder && (
+						<>
+							<span aria-hidden>·</span>
+							<DashLink
+								className="underline-offset-2 hover:underline"
+								href={`/inventory/purchase-orders/${movement.purchaseOrder.id}`}
+								subdomain={subdomain}
+							>
+								{t("inventory.history.purchaseOrder", {
+									number: movement.purchaseOrder.number,
+								})}
+							</DashLink>
+						</>
+					)}
 				</p>
 			</div>
 		</li>

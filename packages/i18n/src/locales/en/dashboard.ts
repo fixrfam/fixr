@@ -27,6 +27,8 @@ export const dashboard = {
 		parts: "Parts",
 		services: "Services",
 		inventory: "Inventory",
+		stock: "Stock",
+		purchaseOrders: "Purchase orders",
 		support: "Support",
 		customers: "Customers",
 		devices: "Devices",

@@ -30,6 +30,8 @@ export const dashboard: Translated<typeof source> = {
 		parts: "Peças",
 		services: "Serviços",
 		inventory: "Estoque",
+		stock: "Estoque",
+		purchaseOrders: "Pedidos de compra",
 		support: "Suporte",
 		customers: "Clientes",
 		devices: "Aparelhos",

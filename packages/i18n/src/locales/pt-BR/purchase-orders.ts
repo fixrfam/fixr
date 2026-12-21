@@ -2,6 +2,48 @@ import type { Translated } from "../../types";
 import type { purchaseOrders as source } from "../en/purchase-orders";
 
 export const purchaseOrders: Translated<typeof source> = {
+	page: {
+		title: "Pedidos de compra",
+		description: "Peças pedidas aos fornecedores e o que já chegou",
+	},
+	status: {
+		draft: "Rascunho",
+		sent: "Enviado",
+		confirmed: "Confirmado",
+		shipped: "Despachado",
+		partially_received: "Recebido em parte",
+		received: "Recebido",
+		refused: "Recusado",
+		cancelled: "Cancelado",
+	},
+	table: {
+		allStatuses: "Todos os status",
+		headers: {
+			number: "Número",
+			supplier: "Fornecedor",
+			status: "Status",
+			items: "Itens",
+			total: "Total",
+			createdAt: "Criado em",
+		},
+	},
+	detail: {
+		title: "Pedido de compra {{number}}",
+		description: "O que foi pedido, a quem, e o que aconteceu desde então",
+		createdAt: "Criado em {{date}}",
+		lowStockOrigin: "Criado automaticamente por causa de estoque baixo",
+		trackingCode: "Código de rastreio: {{code}}",
+		notes: "Observações",
+		items: "Peças",
+		received: "{{received}} de {{quantity}} recebidas",
+		deletedPart: "Esta peça foi excluída do catálogo",
+		unavailable: "O fornecedor não pode enviar",
+		supplier: "Fornecedor",
+		sentTo: "Enviado para {{email}}",
+		history: "Histórico",
+		bySupplier: "Fornecedor",
+		bySystem: "Automático",
+	},
 	pdf: {
 		title: "Pedido de compra",
 		number: "Número do pedido",

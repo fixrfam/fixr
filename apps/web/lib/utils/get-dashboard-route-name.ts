@@ -13,6 +13,7 @@ const routeNames: Record<string, StaticTranslationKey> = {
 	parts: "dashboard.nav.parts",
 	services: "dashboard.nav.services",
 	inventory: "dashboard.nav.inventory",
+	"purchase-orders": "dashboard.nav.purchaseOrders",
 	support: "dashboard.nav.support",
 	customers: "dashboard.nav.customers",
 	devices: "dashboard.nav.devices",
