@@ -151,7 +151,6 @@ export const validation = {
 		reasonMax: "The reason exceeds {{count}} characters.",
 	},
 	purchaseOrder: {
-		supplierRequired: "Select a supplier.",
 		quantityMax: "Order at most {{count}} units.",
 		unitCostMin: "The cost can't be negative.",
 		unitCostMax: "The cost is too high.",

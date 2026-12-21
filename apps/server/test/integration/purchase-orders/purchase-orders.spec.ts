@@ -124,6 +124,19 @@ describe("creating purchase orders", () => {
 });
 
 describe("listing purchase orders", () => {
+	it("refuses a part another supplier sells", async () => {
+		const { call, orders, screen, company } = await setup();
+		const other = await makeSupplier({ companyId: company.id });
+
+		const response = await call("POST", orders, {
+			supplierId: other.id,
+			items: [{ partId: screen.id, quantity: 1 }],
+		});
+
+		expect(response.statusCode).toBe(409);
+		expect(response.json().code).toBe("purchase_order_part_other_supplier");
+	});
+
 	it("lists the company's orders, newest first, filtered by status", async () => {
 		const { create, call, orders, supplier } = await setup();
 		const first = await create();

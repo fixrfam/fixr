@@ -1,23 +1,18 @@
 "use client";
 
-import { i18nMessage } from "@fixr/i18n";
 import { useTranslation } from "@fixr/i18n/react";
-import {
-	createPurchaseOrderSchema,
-	purchaseOrderItemSchema,
-} from "@fixr/schemas/purchase-orders";
+import { createPurchaseOrderSchema } from "@fixr/schemas/purchase-orders";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@pheralb/toast";
 import { Check, ChevronsUpDown, Loader2, Save, X } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { useApiErrorToast } from "@/components/dashboard/parts/forms/api-feedback";
 import { numberInputProps } from "@/components/dashboard/parts/forms/number-input";
 import {
-	PICKER_PAGE_SIZE,
 	usePartSearch,
-	useSuppliersPage,
+	usePartsByIds,
 } from "@/components/dashboard/parts/store";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,19 +46,8 @@ import {
 import { cn } from "@/lib/utils";
 import { usePurchaseOrderMutation } from "./store";
 
-/** The API's schema, accepting the `null` an emptied number input holds. */
-const formSchema = createPurchaseOrderSchema.extend({
-	supplierId: z
-		.string()
-		.min(1, i18nMessage("validation.purchaseOrder.supplierRequired")),
-	items: z
-		.array(
-			purchaseOrderItemSchema.extend({
-				unitCost: purchaseOrderItemSchema.shape.unitCost.nullable(),
-			})
-		)
-		.min(1, i18nMessage("validation.purchaseOrder.itemsRequired")),
-});
+/** The supplier comes from the chosen parts, so it has no field of its own. */
+const formSchema = createPurchaseOrderSchema.extend({ supplierId: z.string() });
 type Values = z.infer<typeof formSchema>;
 
 interface Option {
@@ -80,7 +64,6 @@ function Picker({
 	loading,
 	onSearch,
 	onSelect,
-	closeOnSelect = false,
 }: {
 	label: string;
 	options: Option[];
@@ -88,13 +71,10 @@ function Picker({
 	loading: boolean;
 	onSearch: (search: string) => void;
 	onSelect: (id: string) => void;
-	closeOnSelect?: boolean;
 }) {
 	const { t } = useTranslation();
-	const [open, setOpen] = useState(false);
-
 	return (
-		<Popover onOpenChange={setOpen} open={open}>
+		<Popover>
 			<PopoverTrigger asChild>
 				<Button
 					className="w-full justify-between font-normal"
@@ -125,12 +105,7 @@ function Picker({
 							{options.map((option) => (
 								<CommandItem
 									key={option.id}
-									onSelect={() => {
-										onSelect(option.id);
-										if (closeOnSelect) {
-											setOpen(false);
-										}
-									}}
+									onSelect={() => onSelect(option.id)}
 									value={option.id}
 								>
 									<Check
@@ -159,34 +134,22 @@ function Picker({
 export function PurchaseOrderForm({
 	order,
 	onSuccess,
+	className,
 }: {
 	/** The draft being edited. Its supplier can't change. */
 	order?: PurchaseOrderDetail;
 	onSuccess: (id: string) => void;
+	className?: string;
 }) {
 	const { t, format } = useTranslation();
 	const toastError = useApiErrorToast();
+	const fieldId = useId();
 	// Lines of deleted parts can't be saved again, so they are left out.
 	const editable = order?.items.filter((item) => item.partId !== null) ?? [];
 	const [names, setNames] = useState<Record<string, string>>(() =>
 		Object.fromEntries(editable.map((item) => [item.partId, item.name]))
 	);
-	const [supplierName, setSupplierName] = useState(order?.supplier.name);
-
-	const [supplierSearch, setSupplierSearch] = useState("");
-	const onSupplierSearch = useDebouncedCallback(setSupplierSearch, 250);
-	const suppliers = useSuppliersPage(
-		{
-			page: 1,
-			perPage: PICKER_PAGE_SIZE,
-			query: supplierSearch,
-			sort: "name",
-		},
-		{ enabled: !order }
-	);
-	const [partSearch, setPartSearch] = useState("");
-	const onPartSearch = useDebouncedCallback(setPartSearch, 250);
-	const partPicker = usePartSearch(partSearch);
+	const [supplier, setSupplier] = useState(order?.supplier.name);
 
 	const form = useForm<Values>({
 		resolver: zodResolver(formSchema),
@@ -196,33 +159,35 @@ export function PurchaseOrderForm({
 			items: editable.map((item) => ({
 				partId: item.partId as string,
 				quantity: item.quantity,
-				unitCost: item.unitCost,
 			})),
 		},
 	});
 	const lines = useFieldArray({ control: form.control, name: "items" });
 	const values = useWatch({ control: form.control, name: "items" });
+	const supplierId = useWatch({ control: form.control, name: "supplierId" });
+
+	const [search, setSearch] = useState("");
+	const onSearch = useDebouncedCallback(setSearch, 250);
+	// Once a part is chosen, only its supplier's parts can join the order.
+	const partPicker = usePartSearch(search, supplierId || undefined);
+	// Costs come from the parts: the API copies the current one into the order.
+	const { parts: chosen } = usePartsByIds(values.map((line) => line.partId));
+	const costs = new Map(chosen.map((part) => [part.id, part.costPrice]));
 	const total = values.reduce(
-		(sum, line) => sum + (line.quantity || 0) * (line.unitCost || 0),
+		(sum, line) => sum + (line.quantity || 0) * (costs.get(line.partId) ?? 0),
 		0
 	);
 
 	const save = usePurchaseOrderMutation(
-		async (subdomain, { supplierId, notes, items }: Values) => {
-			const body = {
-				notes,
-				items: items.map(({ unitCost, ...item }) => ({
-					...item,
-					unitCost: unitCost ?? undefined,
-				})),
-			};
+		async (subdomain, { supplierId: id, notes, items }: Values) => {
 			if (order) {
-				await purchaseOrdersApi.update(subdomain, order.id, body);
+				await purchaseOrdersApi.update(subdomain, order.id, { notes, items });
 				return order.id;
 			}
 			const created = await purchaseOrdersApi.create(subdomain, {
-				supplierId,
-				...body,
+				supplierId: id,
+				notes,
+				items,
 			});
 			return created.id;
 		}
@@ -242,55 +207,39 @@ export function PurchaseOrderForm({
 		}
 	}
 
+	function removeLine(index: number) {
+		lines.remove(index);
+		// A new order with no parts has no supplier yet.
+		if (!order && lines.fields.length === 1) {
+			form.setValue("supplierId", "");
+			setSupplier(undefined);
+		}
+	}
+
 	function togglePart(partId: string) {
 		const index = values.findIndex((line) => line.partId === partId);
 		if (index >= 0) {
-			lines.remove(index);
+			removeLine(index);
 			return;
 		}
 		const part = partPicker.parts.find((one) => one.id === partId);
 		if (part) {
+			partPicker.remember(part);
 			setNames((current) => ({ ...current, [part.id]: part.name }));
-			lines.append({ partId, quantity: 1, unitCost: part.costPrice });
+			if (!supplierId) {
+				form.setValue("supplierId", part.supplierId);
+				setSupplier(part.supplier?.name);
+			}
+			lines.append({ partId, quantity: 1 });
 		}
 	}
 
 	return (
 		<Form {...form}>
 			<form
-				className="max-w-2xl space-y-4"
+				className={cn("space-y-4", className)}
 				onSubmit={form.handleSubmit(onSubmit)}
 			>
-				<FormField
-					control={form.control}
-					name="supplierId"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>{t("purchaseOrders.form.supplierLabel")}</FormLabel>
-							{order ? (
-								<p className="text-sm">{supplierName}</p>
-							) : (
-								<Picker
-									closeOnSelect
-									label={
-										supplierName ?? t("purchaseOrders.form.supplierPlaceholder")
-									}
-									loading={suppliers.isFetching}
-									onSearch={onSupplierSearch}
-									onSelect={(id) => {
-										field.onChange(id);
-										setSupplierName(
-											suppliers.data?.records.find((one) => one.id === id)?.name
-										);
-									}}
-									options={suppliers.data?.records ?? []}
-									selected={[field.value]}
-								/>
-							)}
-							<FormMessage />
-						</FormItem>
-					)}
-				/>
 				<FormField
 					control={form.control}
 					name="items"
@@ -300,7 +249,7 @@ export function PurchaseOrderForm({
 							<Picker
 								label={t("purchaseOrders.form.addPart")}
 								loading={partPicker.loading}
-								onSearch={onPartSearch}
+								onSearch={onSearch}
 								onSelect={togglePart}
 								options={partPicker.parts.map((part) => ({
 									id: part.id,
@@ -311,6 +260,11 @@ export function PurchaseOrderForm({
 								}))}
 								selected={values.map((line) => line.partId)}
 							/>
+							<p className="text-2xs text-muted-foreground">
+								{supplier
+									? t("purchaseOrders.form.supplier", { name: supplier })
+									: t("purchaseOrders.form.supplierHint")}
+							</p>
 							<FormMessage />
 						</FormItem>
 					)}
@@ -319,59 +273,67 @@ export function PurchaseOrderForm({
 					<ul className="space-y-2">
 						{lines.fields.map((line, index) => {
 							const name = names[line.partId] ?? line.partId;
+							const cost = costs.get(line.partId);
+							const quantity = values[index]?.quantity || 0;
+							const quantityId = `${fieldId}-${line.partId}`;
 							return (
-								<li
-									className="grid grid-cols-[minmax(0,1fr)_5.5rem_7.5rem_auto] items-start gap-2 rounded-md border p-2"
-									key={line.id}
-								>
-									<p className="wrap-break-words self-center text-sm">{name}</p>
-									<FormField
-										control={form.control}
-										name={`items.${index}.quantity`}
-										render={({ field }) => (
-											<FormItem>
-												<FormControl>
+								<li className="space-y-2 rounded-md border p-3" key={line.id}>
+									<div className="flex items-start justify-between gap-2">
+										<p className="wrap-break-words min-w-0 font-medium text-sm">
+											{name}
+										</p>
+										<Button
+											aria-label={t("purchaseOrders.form.removePart", { name })}
+											className="size-6"
+											onClick={() => removeLine(index)}
+											size="icon"
+											type="button"
+											variant="ghost"
+										>
+											<X className="size-4" />
+										</Button>
+									</div>
+									<div className="grid grid-cols-3 gap-3 text-2xs">
+										<FormField
+											control={form.control}
+											name={`items.${index}.quantity`}
+											render={({ field }) => (
+												<FormItem>
+													<label
+														className="text-muted-foreground"
+														htmlFor={quantityId}
+													>
+														{t("purchaseOrders.form.quantity")}
+													</label>
 													<Input
-														aria-label={t("purchaseOrders.form.quantityOf", {
-															name,
-														})}
+														id={quantityId}
 														min={1}
 														step="1"
 														{...numberInputProps(field)}
 													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-									<FormField
-										control={form.control}
-										name={`items.${index}.unitCost`}
-										render={({ field }) => (
-											<FormItem>
-												<FormControl>
-													<Input
-														aria-label={t("purchaseOrders.form.unitCostOf", {
-															name,
-														})}
-														min={0}
-														step="0.01"
-														{...numberInputProps(field)}
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-									<Button
-										aria-label={t("purchaseOrders.form.removePart", { name })}
-										onClick={() => lines.remove(index)}
-										size="icon"
-										type="button"
-										variant="ghost"
-									>
-										<X className="size-4" />
-									</Button>
+													<FormMessage />
+												</FormItem>
+											)}
+										/>
+										<dl>
+											<dt className="text-muted-foreground">
+												{t("purchaseOrders.form.unitCost")}
+											</dt>
+											<dd className="py-2 tabular-nums">
+												{cost === undefined ? "—" : format.currency(cost)}
+											</dd>
+										</dl>
+										<dl className="text-right">
+											<dt className="text-muted-foreground">
+												{t("purchaseOrders.form.subtotal")}
+											</dt>
+											<dd className="py-2 tabular-nums">
+												{cost === undefined
+													? "—"
+													: format.currency(quantity * cost)}
+											</dd>
+										</dl>
+									</div>
 								</li>
 							);
 						})}

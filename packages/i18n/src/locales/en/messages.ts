@@ -52,6 +52,10 @@ export const messages = {
 			title: "Purchase order not found",
 			description: "This order does not exist or was removed.",
 		},
+		purchase_order_part_other_supplier: {
+			title: "Another supplier's part",
+			description: "An order can only have parts from its own supplier.",
+		},
 		purchase_order_not_draft: {
 			title: "Order can't be edited",
 			description: "Only a draft can be changed.",

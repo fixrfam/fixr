@@ -32,6 +32,7 @@ export default function EditPurchaseOrderPage() {
 			{!order && <CardsShape cards={2} />}
 			{order?.status === "draft" && (
 				<PurchaseOrderForm
+					className="max-w-2xl"
 					onSuccess={() => router.replace(detail)}
 					order={order}
 				/>

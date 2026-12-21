@@ -27,6 +27,11 @@ export const purchaseOrdersErrors = defineErrors({
 		message: "Part not found.",
 		status: 404,
 	},
+	PURCHASE_ORDER_PART_OTHER_SUPPLIER: {
+		code: "purchase_order_part_other_supplier",
+		message: "A part of the order comes from another supplier.",
+		status: 409,
+	},
 	PURCHASE_ORDER_NOT_DRAFT: {
 		code: "purchase_order_not_draft",
 		message: "Only a draft purchase order can be edited.",

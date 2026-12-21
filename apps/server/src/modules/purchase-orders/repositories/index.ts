@@ -221,6 +221,7 @@ export class PurchaseOrdersRepository {
 				sku: parts.sku,
 				name: parts.name,
 				costPrice: parts.costPrice,
+				supplierId: parts.supplierId,
 			})
 			.from(parts)
 			.where(and(inArray(parts.id, partIds), eq(parts.companyId, companyId)));
@@ -277,7 +278,10 @@ export class PurchaseOrdersRepository {
 		companyId: string
 	) {
 		const [order] = await tx
-			.select({ status: purchaseOrders.status })
+			.select({
+				status: purchaseOrders.status,
+				supplierId: purchaseOrders.supplierId,
+			})
 			.from(purchaseOrders)
 			.where(
 				and(

@@ -86,7 +86,12 @@ export function PurchaseOrderActions({
 				)}
 			{SENDABLE.includes(order.status) &&
 				ability.can(permissions.purchaseOrders.send) && (
-					<Button onClick={() => setOpen("send")} size="sm">
+					<Button
+						onClick={() => setOpen("send")}
+						size="sm"
+						// Once sent, receiving is the next step; only one button leads.
+						variant={order.status === "sent" ? "outline" : "default"}
+					>
 						<Mail className="size-3.5" />
 						{order.status === "sent"
 							? t("purchaseOrders.actions.resend")

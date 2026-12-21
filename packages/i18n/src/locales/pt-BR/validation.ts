@@ -150,7 +150,6 @@ export const validation: Translated<typeof source> = {
 		reasonMax: "O motivo excede {{count}} caracteres.",
 	},
 	purchaseOrder: {
-		supplierRequired: "Selecione um fornecedor.",
 		quantityMax: "Peça no máximo {{count}} unidades.",
 		unitCostMin: "O custo não pode ser negativo.",
 		unitCostMax: "O custo é alto demais.",

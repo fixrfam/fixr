@@ -21,6 +21,7 @@ export default function NewPurchaseOrderPage() {
 				title={t("purchaseOrders.form.newTitle")}
 			/>
 			<PurchaseOrderForm
+				className="max-w-2xl"
 				onSuccess={(id) =>
 					router.replace(
 						`/dashboard/${subdomain}/inventory/purchase-orders/${id}`

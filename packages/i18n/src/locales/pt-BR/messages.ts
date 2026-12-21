@@ -51,6 +51,10 @@ export const messages: Translated<typeof source> = {
 			title: "Pedido de compra não encontrado",
 			description: "Este pedido não existe ou foi removido.",
 		},
+		purchase_order_part_other_supplier: {
+			title: "Peça de outro fornecedor",
+			description: "Um pedido só pode ter peças do próprio fornecedor.",
+		},
 		purchase_order_not_draft: {
 			title: "O pedido não pode ser editado",
 			description: "Só um rascunho pode ser alterado.",

@@ -62,7 +62,13 @@ const userJwt = {
 	},
 };
 const orderId = createId();
-const part = { id: createId(), sku: "SCR", name: "Screen", costPrice: 84.5 };
+const part = {
+	id: createId(),
+	sku: "SCR",
+	name: "Screen",
+	costPrice: 84.5,
+	supplierId: "SUP",
+};
 const caller = () => {
 	const reply = createFakeReply();
 	return {
@@ -153,7 +159,7 @@ describe("list and get", () => {
 
 describe("create", () => {
 	const data = {
-		supplierId: createId(),
+		supplierId: "SUP",
 		items: [{ partId: part.id, quantity: 2 }],
 	};
 
@@ -192,6 +198,18 @@ describe("create", () => {
 		expect(repo.insertOrder).not.toHaveBeenCalled();
 	});
 
+	it("refuses a part another supplier sells", async () => {
+		repo.querySupplierOfCompany.mockResolvedValue({ id: data.supplierId });
+		repo.queryPartsOfCompany.mockResolvedValue([
+			{ ...part, supplierId: "OTHER" },
+		]);
+
+		await expect(
+			PurchaseOrdersService.create({ ...caller().base, data })
+		).rejects.toMatchObject({ code: "purchase_order_part_other_supplier" });
+		expect(repo.insertOrder).not.toHaveBeenCalled();
+	});
+
 	it("refuses another company's part", async () => {
 		repo.querySupplierOfCompany.mockResolvedValue({ id: data.supplierId });
 		repo.queryPartsOfCompany.mockResolvedValue([]);
@@ -213,7 +231,7 @@ describe("patch", () => {
 
 	it("replaces the lines of a draft", async () => {
 		repo.queryPartsOfCompany.mockResolvedValue([part]);
-		repo.lockOrder.mockResolvedValue({ status: "draft" });
+		repo.lockOrder.mockResolvedValue({ status: "draft", supplierId: "SUP" });
 		storedOrder();
 
 		await patch({ items: [{ partId: part.id, quantity: 1, unitCost: 5 }] });

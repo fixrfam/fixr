@@ -60,11 +60,13 @@ export class PurchaseOrdersService {
 
 	/**
 	 * The lines of an order, with the SKU, name and cost of each part copied.
-	 * Another company's part is reported as not found.
+	 * Another company's part is reported as not found, and every part has to be
+	 * one the order's supplier sells.
 	 */
 	private static async buildItems(
 		requested: ItemRequest[],
-		companyId: string
+		companyId: string,
+		supplierId: string
 	): Promise<PurchaseOrderItemInput[]> {
 		const found = await PurchaseOrdersRepository.queryPartsOfCompany(
 			requested.map((item) => item.partId),
@@ -76,6 +78,9 @@ export class PurchaseOrdersService {
 			const part = byId.get(item.partId);
 			if (!part) {
 				throw new AppError("PURCHASE_ORDER_PART_NOT_FOUND");
+			}
+			if (part.supplierId !== supplierId) {
+				throw new AppError("PURCHASE_ORDER_PART_OTHER_SUPPLIER");
 			}
 			return {
 				partId: part.id,
@@ -211,7 +216,7 @@ export class PurchaseOrdersService {
 			throw new AppError("PURCHASE_ORDER_SUPPLIER_NOT_FOUND");
 		}
 		const [items, employeeId] = await Promise.all([
-			PurchaseOrdersService.buildItems(data.items, companyId),
+			PurchaseOrdersService.buildItems(data.items, companyId, supplier.id),
 			PurchaseOrdersRepository.queryEmployeeId(userJwt.id, companyId),
 		]);
 
@@ -257,10 +262,6 @@ export class PurchaseOrdersService {
 			userJwt,
 			subdomain
 		);
-		const items = data.items
-			? await PurchaseOrdersService.buildItems(data.items, companyId)
-			: null;
-
 		await inTransaction(async (tx) => {
 			const order = await PurchaseOrdersRepository.lockOrder(
 				tx,
@@ -273,7 +274,12 @@ export class PurchaseOrdersService {
 			if (order.status !== "draft") {
 				throw new AppError("PURCHASE_ORDER_NOT_DRAFT");
 			}
-			if (items) {
+			if (data.items) {
+				const items = await PurchaseOrdersService.buildItems(
+					data.items,
+					companyId,
+					order.supplierId
+				);
 				await PurchaseOrdersRepository.replaceItems(tx, purchaseOrderId, items);
 			}
 			// Touches the order even when only its lines changed.
