@@ -1,8 +1,14 @@
 "use client";
 
 import { createAbility } from "@fixr/permissions";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+	keepPreviousData,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { useParams } from "next/navigation";
+import { inventoryKeys } from "@/components/dashboard/parts/store";
 import { useSession } from "@/lib/hooks/use-session";
 import {
 	type PurchaseOrderListParams,
@@ -37,6 +43,31 @@ export function usePurchaseOrder(id: string) {
 		queryKey: purchaseOrderKeys.detail(subdomain, id),
 		queryFn: () => purchaseOrdersApi.get(subdomain, id),
 		retry: false,
+	});
+}
+
+/**
+ * A write on purchase orders. Refreshes them, and the inventory, since receiving
+ * changes the stock. Also after a failure: sending commits the status before the
+ * email is queued.
+ */
+export function usePurchaseOrderMutation<TVariables, TResult>(
+	mutationFn: (subdomain: string, variables: TVariables) => Promise<TResult>
+) {
+	const { subdomain } = useParams<{ subdomain: string }>();
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: (variables: TVariables) => mutationFn(subdomain, variables),
+		onSettled: () =>
+			Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: purchaseOrderKeys.all(subdomain),
+				}),
+				queryClient.invalidateQueries({
+					queryKey: inventoryKeys.all(subdomain),
+				}),
+			]),
 	});
 }
 

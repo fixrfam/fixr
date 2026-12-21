@@ -1,8 +1,11 @@
 "use client";
 
 import { useTranslation } from "@fixr/i18n/react";
+import { permissions } from "@fixr/permissions";
 import { purchaseOrderStatuses } from "@fixr/schemas/purchase-orders";
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
+import { Plus } from "lucide-react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { parseAsStringLiteral } from "nuqs";
 import { useMemo } from "react";
@@ -12,6 +15,7 @@ import {
 	useOutOfRangePage,
 } from "@/components/dashboard/parts/table/use-catalog-table";
 import { Reveal } from "@/components/skeleton";
+import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { DataTableViewOptions } from "@/components/ui/data-table-view-options";
 import {
@@ -25,7 +29,11 @@ import { SAMPLE_PURCHASE_ORDERS } from "@/lib/samples";
 import type { PurchaseOrderRow } from "@/lib/services/purchase-orders";
 import { cn } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./status-badge";
-import { formatPurchaseOrderNumber, usePurchaseOrdersPage } from "./store";
+import {
+	formatPurchaseOrderNumber,
+	usePurchaseOrderAbility,
+	usePurchaseOrdersPage,
+} from "./store";
 
 const ALL = "all";
 const STATUSES = purchaseOrderStatuses.options;
@@ -84,6 +92,7 @@ export function PurchaseOrdersTable() {
 	const router = useRouter();
 	const { subdomain } = useParams<{ subdomain: string }>();
 	const columns = useColumns();
+	const ability = usePurchaseOrderAbility();
 	const { params, refine, setPagination } = useCatalogParams(filters);
 
 	const query = usePurchaseOrdersPage({
@@ -134,7 +143,19 @@ export function PurchaseOrdersTable() {
 						))}
 					</SelectContent>
 				</Select>
-				<DataTableViewOptions align="end" table={table} />
+				<div className="flex items-center gap-2">
+					<DataTableViewOptions align="end" table={table} />
+					{ability.can(permissions.purchaseOrders.create) && (
+						<Button asChild size="sm">
+							<Link
+								href={`/dashboard/${subdomain}/inventory/purchase-orders/new`}
+							>
+								<Plus className="size-3.5" />
+								{t("purchaseOrders.table.create")}
+							</Link>
+						</Button>
+					)}
+				</div>
 			</div>
 			<Reveal id="purchase-orders-table" loading={query.isPending}>
 				<DataTable

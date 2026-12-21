@@ -1,7 +1,10 @@
 import type {
+	createPurchaseOrderSchema,
+	patchPurchaseOrderSchema,
 	purchaseOrderActorTypes,
 	purchaseOrderOrigins,
 	purchaseOrderStatuses,
+	receivePurchaseOrderSchema,
 } from "@fixr/schemas/purchase-orders";
 import type { ApiResponse, PaginatedData } from "@fixr/schemas/utils";
 import type { z } from "zod";
@@ -76,4 +79,35 @@ export const purchaseOrdersApi = {
 		),
 	get: (subdomain: string, id: string) =>
 		data<PurchaseOrderDetail>(axios.get(`${base(subdomain)}/${id}`)),
+	create: (
+		subdomain: string,
+		values: z.input<typeof createPurchaseOrderSchema>
+	) => data<{ id: string }>(axios.post(base(subdomain), values)),
+	/** Drafts only; `items`, when sent, replaces every line. */
+	update: (
+		subdomain: string,
+		id: string,
+		values: z.input<typeof patchPurchaseOrderSchema>
+	) =>
+		data<PurchaseOrderDetail>(axios.patch(`${base(subdomain)}/${id}`, values)),
+	send: (subdomain: string, id: string) =>
+		data<{ sentTo: string }>(axios.post(`${base(subdomain)}/${id}/send`, {})),
+	cancel: (subdomain: string, id: string, note?: string) =>
+		data<{ supplierNotified: boolean }>(
+			axios.post(`${base(subdomain)}/${id}/cancel`, { note })
+		),
+	receive: (
+		subdomain: string,
+		id: string,
+		values: z.input<typeof receivePurchaseOrderSchema>
+	) =>
+		data<{ status: PurchaseOrderStatus }>(
+			axios.post(`${base(subdomain)}/${id}/receipts`, values)
+		),
+	pdfUrl: async (subdomain: string, id: string) => {
+		const response = await axios.get<Blob>(`${base(subdomain)}/${id}/pdf`, {
+			responseType: "blob",
+		});
+		return URL.createObjectURL(response.data);
+	},
 };

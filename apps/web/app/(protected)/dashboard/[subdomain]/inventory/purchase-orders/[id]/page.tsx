@@ -4,6 +4,7 @@ import { useTranslation } from "@fixr/i18n/react";
 import { notFound, useParams } from "next/navigation";
 import { BackButton } from "@/components/dashboard/back-button";
 import { Heading } from "@/components/dashboard/heading";
+import { PurchaseOrderActions } from "@/components/dashboard/purchase-orders/purchase-order-actions";
 import { PurchaseOrderDetails } from "@/components/dashboard/purchase-orders/purchase-order-details";
 import {
 	formatPurchaseOrderNumber,
@@ -39,7 +40,10 @@ export default function PurchaseOrderPage() {
 			/>
 			<Reveal id="purchase-order-details" loading={isPending}>
 				{order ? (
-					<PurchaseOrderDetails order={order} />
+					<div className="space-y-4">
+						<PurchaseOrderActions order={order} />
+						<PurchaseOrderDetails order={order} />
+					</div>
 				) : (
 					<CardsShape cards={4} />
 				)}
